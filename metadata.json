@@ -1,0 +1,6 @@
+{
+  "name": "The Change",
+  "description": "Real-time group chat with servers, voice channels, direct messages, polls, and meetings.",
+  "requestFramePermissions": ["microphone", "camera", "display-capture"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

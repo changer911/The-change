@@ -1,0 +1,330 @@
+{
+  "entities": {
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted owner/admin role document.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "createdAt"]
+    },
+    "PublicProfile": {
+      "title": "PublicProfile",
+      "description": "Public, non-PII profile document visible to verified signed-in members.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "display_name": { "type": "string", "maxLength": 60 },
+        "avatar_url": { "type": "string", "maxLength": 2048 },
+        "profile_image_url": { "type": "string", "maxLength": 2048 },
+        "status": { "type": "string", "enum": ["online", "dnd", "offline"] },
+        "custom_status": { "type": "string", "maxLength": 120 },
+        "bio": { "type": "string", "maxLength": 400 },
+        "banner_design": { "type": "string", "maxLength": 64 },
+        "quote": { "type": "string", "maxLength": 200 },
+        "pronouns": { "type": "string", "maxLength": 40 },
+        "location": { "type": "string", "maxLength": 80 },
+        "bg_design": { "type": "string", "maxLength": 64 },
+        "dopes": { "type": "integer" },
+        "sent_messages_count": { "type": "integer" },
+        "owned_designs": { "type": "array" },
+        "equipped_design_id": { "type": "string", "maxLength": 80 },
+        "equipped_island_id": { "type": "string", "maxLength": 80 },
+        "equipped_nameplate_id": { "type": "string", "maxLength": 80 },
+        "is_permanent_owner": { "type": "boolean" },
+        "mod_expires_at": { "type": "string", "maxLength": 64 },
+        "disable_doomsday_animations": { "type": "boolean" },
+        "created_at": { "type": "string", "format": "date-time" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "username", "status", "is_permanent_owner", "created_at"]
+    },
+    "PrivateUserInfo": {
+      "title": "PrivateUserInfo",
+      "description": "Owner-only PII and quota metadata.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 254 },
+        "login_id": { "type": "string", "maxLength": 24 },
+        "dopes_gifted_today": { "type": "integer" },
+        "dopes_gift_date": { "type": "string", "maxLength": 32 },
+        "updated_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "email", "login_id"]
+    },
+    "Room": {
+      "title": "Room",
+      "description": "Server room or direct message conversation.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "join_code": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "is_public": { "type": "boolean" },
+        "owner_id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "dm_participant_a": { "type": "string", "maxLength": 128 },
+        "dm_participant_b": { "type": "string", "maxLength": 128 },
+        "icon_url": { "type": "string", "maxLength": 2048 },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "join_code", "is_public", "owner_id", "created_at"]
+    },
+    "RoomMember": {
+      "title": "RoomMember",
+      "description": "Membership document granting access to a room and its subcollections.",
+      "type": "object",
+      "properties": {
+        "room_id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "user_id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "joined_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["room_id", "user_id", "joined_at"]
+    },
+    "SubRoom": {
+      "title": "SubRoom",
+      "description": "Text or voice channel within a room.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "room_id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "type": { "type": "string", "enum": ["text", "voice"] },
+        "ordinal": { "type": "integer" },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "room_id", "name", "type", "ordinal", "created_at"]
+    },
+    "Message": {
+      "title": "Message",
+      "description": "Chat message inside a room or DM.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "room_id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sub_room_id": { "type": "string", "maxLength": 128 },
+        "user_id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "content": { "type": "string", "maxLength": 4000 },
+        "image_url": { "type": "string", "maxLength": 2048 },
+        "voice_url": { "type": "string", "maxLength": 2048 },
+        "voice_duration": { "type": "number" },
+        "poll_id": { "type": "string", "maxLength": 128 },
+        "meeting_id": { "type": "string", "maxLength": 128 },
+        "reply_to": { "type": "string", "maxLength": 128 },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "room_id", "user_id", "username", "content", "created_at"]
+    },
+    "Friend": {
+      "title": "Friend",
+      "description": "Friend request or accepted friendship between two users.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "requester_id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "addressee_id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "status": { "type": "string", "enum": ["pending", "accepted", "declined"] },
+        "created_at": { "type": "string", "format": "date-time" },
+        "responded_at": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "requester_id", "addressee_id", "status", "created_at"]
+    },
+    "RoomInvite": {
+      "title": "RoomInvite",
+      "description": "Pending or resolved invitation to a private room.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "room_id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "inviter_id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "invitee_id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "status": { "type": "string", "enum": ["pending", "accepted", "declined"] },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "room_id", "inviter_id", "invitee_id", "status", "created_at"]
+    },
+    "RoomRead": {
+      "title": "RoomRead",
+      "description": "Per-user unread watermark for a room.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "user_id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "room_id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "last_read_at": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "user_id", "room_id", "last_read_at"]
+    },
+    "VoicePresence": {
+      "title": "VoicePresence",
+      "description": "Active participant presence inside a voice channel or DM call.",
+      "type": "object",
+      "properties": {
+        "user_id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "channel_id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "avatar_url": { "type": "string", "maxLength": 2048 },
+        "muted": { "type": "boolean" },
+        "cameraEnabled": { "type": "boolean" },
+        "screenSharing": { "type": "boolean" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["user_id", "channel_id", "username", "muted", "cameraEnabled", "screenSharing", "updated_at"]
+    },
+    "VoiceSignal": {
+      "title": "VoiceSignal",
+      "description": "Ephemeral WebRTC signaling message scoped to sender and recipient.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "channel_id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "from": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "to": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "payload": { "type": "object" },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "channel_id", "from", "to", "type", "created_at"]
+    },
+    "CallRing": {
+      "title": "CallRing",
+      "description": "DM call ringing signal scoped to caller and callee.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "from": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "to": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "room_id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["ring", "accept", "reject", "dnd", "cancel", "end"] },
+        "payload": { "type": "object" },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "from", "to", "room_id", "type", "created_at"]
+    },
+    "AdminAbuseEvent": {
+      "title": "AdminAbuseEvent",
+      "description": "Scheduled owner-only Admin Abuse event.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "starts_at": { "type": "string", "maxLength": 64 },
+        "ends_at": { "type": "string", "maxLength": 64 },
+        "created_by": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "created_at": { "type": "string", "format": "date-time" },
+        "cancelled_at": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "title", "starts_at", "ends_at", "created_by", "created_at"]
+    },
+    "AdminAbuseBroadcast": {
+      "title": "AdminAbuseBroadcast",
+      "description": "Global owner broadcast banner message.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "message": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "created_by": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "created_at": { "type": "string", "format": "date-time" },
+        "cleared_at": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "message", "created_by", "created_at"]
+    },
+    "DopeGift": {
+      "title": "DopeGift",
+      "description": "Record of dopes gifted from one user to another.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sender_id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recipient_id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "amount": { "type": "integer" },
+        "note": { "type": "string", "maxLength": 200 },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "sender_id", "recipient_id", "amount", "created_at"]
+    },
+    "ConnectionCheck": {
+      "title": "ConnectionCheck",
+      "description": "Read-only startup health document.",
+      "type": "object",
+      "properties": {
+        "ok": { "type": "boolean" }
+      },
+      "required": ["ok"]
+    }
+  },
+  "firestore": {
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Verified owner/admin UID markers."
+    },
+    "/public_profiles/{userId}": {
+      "schema": { "$ref": "#/entities/PublicProfile" },
+      "description": "Non-PII public member profiles used for DMs, People directory, and chat headers."
+    },
+    "/users/{userId}/private/info": {
+      "schema": { "$ref": "#/entities/PrivateUserInfo" },
+      "description": "Private PII and daily gift counters restricted to owning user and admin."
+    },
+    "/rooms/{roomId}": {
+      "schema": { "$ref": "#/entities/Room" },
+      "description": "Servers, private rooms, and direct message conversations."
+    },
+    "/rooms/{roomId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/RoomMember" },
+      "description": "Membership records governing access to room subcollections."
+    },
+    "/rooms/{roomId}/sub_rooms/{subRoomId}": {
+      "schema": { "$ref": "#/entities/SubRoom" },
+      "description": "Text and voice channels inside a room."
+    },
+    "/rooms/{roomId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/Message" },
+      "description": "Messages inside a room or DM conversation."
+    },
+    "/friends/{friendshipId}": {
+      "schema": { "$ref": "#/entities/Friend" },
+      "description": "Friend requests and accepted friendships."
+    },
+    "/room_invites/{inviteId}": {
+      "schema": { "$ref": "#/entities/RoomInvite" },
+      "description": "Private room invitations."
+    },
+    "/room_reads/{readId}": {
+      "schema": { "$ref": "#/entities/RoomRead" },
+      "description": "Per-user unread read receipts."
+    },
+    "/voice_presence/{channelId}/participants/{userId}": {
+      "schema": { "$ref": "#/entities/VoicePresence" },
+      "description": "Live voice channel and DM call presence synced across all preview links and devices."
+    },
+    "/voice_signals/{channelId}/messages/{signalId}": {
+      "schema": { "$ref": "#/entities/VoiceSignal" },
+      "description": "Ephemeral WebRTC signaling messages scoped to sender and recipient."
+    },
+    "/call_rings/{ringId}": {
+      "schema": { "$ref": "#/entities/CallRing" },
+      "description": "DM call ringing, accept, reject, DND, and cancel signals."
+    },
+    "/admin_abuse_events/{eventId}": {
+      "schema": { "$ref": "#/entities/AdminAbuseEvent" },
+      "description": "Global Admin Abuse events controlled by owner."
+    },
+    "/admin_abuse_broadcasts/{broadcastId}": {
+      "schema": { "$ref": "#/entities/AdminAbuseBroadcast" },
+      "description": "Global broadcast banners controlled by owner."
+    },
+    "/dope_gifts/{giftId}": {
+      "schema": { "$ref": "#/entities/DopeGift" },
+      "description": "Audit log of dope gifts between users."
+    },
+    "/test/connection": {
+      "schema": { "$ref": "#/entities/ConnectionCheck" },
+      "description": "Startup Firestore connectivity probe."
+    }
+  }
+}

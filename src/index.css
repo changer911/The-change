@@ -1,0 +1,2204 @@
+@import "tailwindcss";
+
+/* ===== Doomsday Emerald + Apple iPhone Liquid Glass System ===== */
+
+@layer components {
+  /* Crystal-Clear Borderless Convex Liquid Glass Buttons (with SVG edge refraction) */
+  .liquid-glass-btn,
+  .iphone-glass-btn,
+  .glass-btn,
+  .glass-btn-primary,
+  .glass-btn-danger,
+  .glass-btn-accent,
+  .glass-btn-ghost,
+  .ios-liquid-pill {
+    --mx: 50%;
+    --my: 50%;
+    position: relative;
+    isolation: isolate;
+    border: none !important;
+    outline: none !important;
+    border-radius: 999px;
+    color: #f2f9f4;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+    cursor: pointer;
+    background: linear-gradient(
+      155deg,
+      rgba(255, 255, 255, 0.09) 0%,
+      rgba(255, 255, 255, 0.02) 48%,
+      rgba(0, 0, 0, 0.08) 100%
+    );
+    box-shadow:
+      0 6px 16px -4px rgba(0, 0, 0, 0.50),
+      0 2px 5px rgba(0, 0, 0, 0.32),
+      inset 1.5px 1.5px 2.2px rgba(255, 255, 255, 0.44),
+      inset 0 4px 10px rgba(255, 255, 255, 0.11),
+      inset -2px -2.5px 4.5px rgba(0, 0, 0, 0.42),
+      inset 0 -5px 10px rgba(0, 0, 0, 0.22),
+      inset -0.5px -0.5px 1.2px rgba(255, 255, 255, 0.25);
+    transform: translateZ(0) scale(1);
+    transition:
+      transform 360ms cubic-bezier(0.22, 1, 0.36, 1),
+      background 200ms ease,
+      box-shadow 240ms ease;
+  }
+
+  .glass-refract-layer,
+  .liquid-glass-btn::before,
+  .iphone-glass-btn::before,
+  .glass-btn::before,
+  .glass-btn-primary::before,
+  .glass-btn-danger::before,
+  .glass-btn-accent::before,
+  .glass-btn-ghost::before,
+  .ios-liquid-pill::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    z-index: -2;
+    backdrop-filter: blur(5px) saturate(160%) brightness(1.06);
+    -webkit-backdrop-filter: blur(5px) saturate(160%) brightness(1.06);
+    filter: url(#refract-pill);
+  }
+
+  .liquid-glass-btn:has(> .glass-refract-layer)::before,
+  .iphone-glass-btn:has(> .glass-refract-layer)::before,
+  .glass-btn:has(> .glass-refract-layer)::before,
+  .glass-btn-primary:has(> .glass-refract-layer)::before,
+  .glass-btn-danger:has(> .glass-refract-layer)::before,
+  .glass-btn-accent:has(> .glass-refract-layer)::before,
+  .glass-btn-ghost:has(> .glass-refract-layer)::before,
+  .ios-liquid-pill:has(> .glass-refract-layer)::before {
+    display: none;
+  }
+
+  .liquid-glass-btn > *:not(.glass-refract-layer):not(.glass-click-gleam),
+  .iphone-glass-btn > *:not(.glass-refract-layer):not(.glass-click-gleam),
+  .glass-btn > *:not(.glass-refract-layer):not(.glass-click-gleam),
+  .glass-btn-primary > *:not(.glass-refract-layer):not(.glass-click-gleam),
+  .glass-btn-danger > *:not(.glass-refract-layer):not(.glass-click-gleam),
+  .glass-btn-accent > *:not(.glass-refract-layer):not(.glass-click-gleam),
+  .glass-btn-ghost > *:not(.glass-refract-layer):not(.glass-click-gleam),
+  .ios-liquid-pill > *:not(.glass-refract-layer):not(.glass-click-gleam) {
+    position: relative;
+    z-index: 2;
+  }
+
+  .liquid-glass-btn::after,
+  .iphone-glass-btn::after,
+  .glass-btn::after,
+  .glass-btn-primary::after,
+  .glass-btn-danger::after,
+  .glass-btn-accent::after,
+  .glass-btn-ghost::after,
+  .ios-liquid-pill::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    z-index: -1;
+    opacity: 0;
+    background: radial-gradient(
+      86px circle at var(--mx) var(--my),
+      rgba(255, 255, 255, 0.20) 0%,
+      transparent 75%
+    );
+    transition: opacity 220ms ease;
+  }
+
+  .liquid-glass-btn:hover:not(:disabled)::after,
+  .iphone-glass-btn:hover:not(:disabled)::after,
+  .glass-btn:hover:not(:disabled)::after,
+  .glass-btn-primary:hover:not(:disabled)::after,
+  .glass-btn-danger:hover:not(:disabled)::after,
+  .glass-btn-accent:hover:not(:disabled)::after,
+  .glass-btn-ghost:hover:not(:disabled)::after,
+  .ios-liquid-pill:hover:not(:disabled)::after {
+    opacity: 1;
+  }
+
+  .liquid-glass-btn:hover:not(:disabled),
+  .iphone-glass-btn:hover:not(:disabled),
+  .glass-btn:hover:not(:disabled),
+  .ios-liquid-pill:hover:not(:disabled) {
+    background: linear-gradient(
+      155deg,
+      rgba(255, 255, 255, 0.13) 0%,
+      rgba(175, 255, 198, 0.05) 48%,
+      rgba(0, 0, 0, 0.06) 100%
+    );
+    box-shadow:
+      0 8px 20px -4px rgba(0, 0, 0, 0.54),
+      0 3px 8px rgba(0, 0, 0, 0.34),
+      inset 1.5px 1.5px 2.5px rgba(255, 255, 255, 0.52),
+      inset 0 4px 12px rgba(255, 255, 255, 0.14),
+      inset -2px -2.5px 4.5px rgba(0, 0, 0, 0.40),
+      inset 0 -5px 10px rgba(0, 0, 0, 0.20),
+      inset -0.5px -0.5px 1.2px rgba(255, 255, 255, 0.32);
+  }
+
+  .liquid-glass-btn:active:not(:disabled),
+  .iphone-glass-btn:active:not(:disabled),
+  .glass-btn:active:not(:disabled),
+  .glass-btn-primary:active:not(:disabled),
+  .glass-btn-danger:active:not(:disabled),
+  .glass-btn-accent:active:not(:disabled),
+  .glass-btn-ghost:active:not(:disabled),
+  .ios-liquid-pill:active:not(:disabled) {
+    transform: translateZ(0) scale(0.986);
+    transition-duration: 80ms;
+  }
+
+  /* Emerald Doomsday crystal with subtle purple refraction hints */
+  .iphone-glass-btn-primary,
+  .glass-btn-primary,
+  .glass-btn-accent,
+  .iphone-glass-btn-active {
+    background: linear-gradient(
+      148deg,
+      rgba(220, 255, 232, 0.16) 0%,
+      rgba(48, 176, 88, 0.19) 48%,
+      rgba(139, 92, 246, 0.22) 100%
+    );
+    box-shadow:
+      0 6px 16px -4px rgba(0, 0, 0, 0.50),
+      0 2px 6px rgba(0, 0, 0, 0.32),
+      0 0 16px rgba(74, 222, 128, 0.14),
+      0 0 14px rgba(168, 85, 247, 0.16),
+      inset 1.5px 1.5px 2.2px rgba(255, 255, 255, 0.48),
+      inset 0 4px 10px rgba(220, 255, 232, 0.14),
+      inset -2px -2.5px 4.5px rgba(0, 0, 0, 0.42),
+      inset 0 -5px 10px rgba(0, 0, 0, 0.22),
+      inset -0.5px -0.5px 1.2px rgba(192, 132, 252, 0.38);
+  }
+
+  .iphone-glass-btn-primary:hover:not(:disabled),
+  .glass-btn-primary:hover:not(:disabled),
+  .glass-btn-accent:hover:not(:disabled),
+  .iphone-glass-btn-active:hover:not(:disabled) {
+    background: linear-gradient(
+      148deg,
+      rgba(232, 255, 238, 0.22) 0%,
+      rgba(64, 196, 102, 0.24) 48%,
+      rgba(168, 85, 247, 0.28) 100%
+    );
+    box-shadow:
+      0 8px 20px -4px rgba(0, 0, 0, 0.54),
+      0 3px 8px rgba(0, 0, 0, 0.34),
+      0 0 22px rgba(74, 222, 128, 0.22),
+      0 0 18px rgba(192, 132, 252, 0.22),
+      inset 1.5px 1.5px 2.5px rgba(255, 255, 255, 0.56),
+      inset 0 4px 12px rgba(232, 255, 240, 0.18),
+      inset -2px -2.5px 4.5px rgba(0, 0, 0, 0.40),
+      inset 0 -5px 10px rgba(0, 0, 0, 0.20),
+      inset -0.5px -0.5px 1.2px rgba(216, 180, 254, 0.45);
+  }
+
+  .iphone-glass-btn-subtle,
+  .glass-btn-ghost {
+    background: linear-gradient(
+      155deg,
+      rgba(255, 255, 255, 0.07) 0%,
+      rgba(255, 255, 255, 0.015) 48%,
+      rgba(0, 0, 0, 0.07) 100%
+    );
+  }
+
+  .iphone-glass-btn-danger,
+  .glass-btn-danger {
+    background: linear-gradient(
+      155deg,
+      rgba(254, 215, 215, 0.14) 0%,
+      rgba(220, 38, 38, 0.18) 52%,
+      rgba(60, 10, 14, 0.22) 100%
+    );
+    box-shadow:
+      0 6px 16px -4px rgba(0, 0, 0, 0.50),
+      0 2px 5px rgba(0, 0, 0, 0.32),
+      0 0 14px rgba(239, 68, 68, 0.16),
+      inset 1.5px 1.5px 2.2px rgba(255, 255, 255, 0.42),
+      inset 0 4px 10px rgba(254, 202, 202, 0.12),
+      inset -2px -2.5px 4.5px rgba(0, 0, 0, 0.44),
+      inset 0 -5px 10px rgba(0, 0, 0, 0.24),
+      inset -0.5px -0.5px 1.2px rgba(254, 202, 202, 0.24);
+  }
+
+  .iphone-glass-btn-danger:hover:not(:disabled),
+  .glass-btn-danger:hover:not(:disabled) {
+    background: linear-gradient(
+      155deg,
+      rgba(254, 226, 226, 0.20) 0%,
+      rgba(239, 68, 68, 0.24) 52%,
+      rgba(80, 14, 18, 0.26) 100%
+    );
+  }
+
+  .glass-click-gleam {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    z-index: 3;
+    background: radial-gradient(
+      circle at var(--cx, 50%) var(--cy, 50%),
+      rgba(255, 255, 255, 0.92) 0%,
+      rgba(175, 255, 198, 0.40) 36%,
+      transparent 72%
+    );
+    animation: subtleOpticalGleam 420ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  }
+
+  /* Frosted Emerald + Violet Apple Liquid Glass Panel / Card */
+  .glass-card,
+  .ios-liquid-panel {
+    position: relative;
+    backdrop-filter: blur(28px) saturate(190%) brightness(1.03);
+    -webkit-backdrop-filter: blur(28px) saturate(190%) brightness(1.03);
+    border: 1px solid rgba(187, 167, 243, 0.22);
+    background: linear-gradient(
+      160deg,
+      rgba(8, 28, 17, 0.74) 0%,
+      rgba(12, 36, 26, 0.68) 54%,
+      rgba(44, 24, 72, 0.46) 100%
+    );
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.24),
+      inset 0 -1px 0 rgba(192, 132, 252, 0.16),
+      0 20px 52px -12px rgba(0, 0, 0, 0.74),
+      0 0 28px rgba(48, 156, 72, 0.16),
+      0 0 22px rgba(168, 85, 247, 0.12);
+  }
+
+  /* iPhone Dynamic Island Emerald & Purple Liquid Glass Capsule */
+  .ios-island-liquid-default {
+    backdrop-filter: blur(28px) saturate(200%);
+    -webkit-backdrop-filter: blur(28px) saturate(200%);
+    background: linear-gradient(
+      165deg,
+      rgba(6, 18, 11, 0.86) 0%,
+      rgba(10, 34, 22, 0.78) 54%,
+      rgba(52, 24, 82, 0.56) 100%
+    );
+    border: 1px solid rgba(192, 167, 243, 0.28);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.34),
+      inset 0 -1px 0 rgba(192, 132, 252, 0.20),
+      0 14px 36px rgba(0, 0, 0, 0.68),
+      0 0 22px rgba(48, 176, 82, 0.18),
+      0 0 18px rgba(168, 85, 247, 0.18);
+  }
+
+  .ios-spring-pop {
+    animation: iosSpringPop 0.36s cubic-bezier(0.34, 1.4, 0.64, 1) both;
+  }
+
+  .ripple-span {
+    position: absolute;
+    border-radius: 9999px;
+    transform: scale(0);
+    animation: ripple-anim 0.55s ease-out;
+    background: rgba(167, 243, 208, 0.28);
+    pointer-events: none;
+  }
+}
+
+/* Custom Doomsday Avengers "A" Cursor rules are injected via DOOMSDAY_CURSOR_URL / DOOMSDAY_POINTER_URL in App.tsx */
+
+/* ===== Keyframe animations ===== */
+
+@keyframes iphoneGlassGlow {
+  0%, 100% {
+    box-shadow:
+      inset 0 1.5px 0 rgba(255, 255, 255, 0.45),
+      inset 0 -1.5px 0 rgba(10, 26, 15, 0.55),
+      0 10px 26px rgba(0, 0, 0, 0.48),
+      0 0 20px rgba(72, 192, 120, 0.30);
+  }
+  50% {
+    box-shadow:
+      inset 0 1.5px 0 rgba(255, 255, 255, 0.58),
+      inset 0 -1.5px 0 rgba(10, 26, 15, 0.55),
+      0 12px 30px rgba(0, 0, 0, 0.52),
+      0 0 32px rgba(156, 252, 51, 0.45);
+  }
+}
+
+@keyframes ripple-anim {
+  to {
+    transform: scale(2.5);
+    opacity: 0;
+  }
+}
+
+@keyframes btn-vibrate {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-2px) translateY(-1px); }
+  40% { transform: translateX(2px) translateY(1px); }
+  60% { transform: translateX(-1px) translateY(-0.5px); }
+  80% { transform: translateX(1px) translateY(0.5px); }
+}
+
+.animate-vibrate {
+  animation: btn-vibrate 0.2s ease-in-out;
+}
+
+@keyframes shimmer {
+  0% { background-position: -200% center; }
+  100% { background-position: 200% center; }
+}
+
+.animate-shimmer {
+  background-size: 200% auto;
+  animation: shimmer 2.5s linear infinite;
+}
+
+@keyframes doomSlowZoom {
+  0% {
+    transform: scale(1.0);
+  }
+  50% {
+    transform: scale(1.07);
+  }
+  100% {
+    transform: scale(1.0);
+  }
+}
+
+.animate-doom-zoom {
+  animation: doomSlowZoom 28s ease-in-out infinite;
+}
+
+@keyframes mjolnirStrike {
+  0% {
+    transform: translateY(-280px) scale(0.6) rotate(-18deg);
+    opacity: 0;
+  }
+  18% {
+    transform: translateY(12px) scale(1.12) rotate(4deg);
+    opacity: 1;
+  }
+  28% {
+    transform: translateY(-6px) scale(1.02) rotate(-2deg);
+    opacity: 1;
+  }
+  42% {
+    transform: translateY(0) scale(1.05) rotate(0deg);
+    opacity: 1;
+  }
+  82% {
+    transform: translateY(0) scale(1) rotate(0deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-30px) scale(0.92) rotate(6deg);
+    opacity: 0;
+  }
+}
+
+@keyframes mjolnirRunePulse {
+  0%, 100% {
+    opacity: 0.72;
+    filter: drop-shadow(0 0 8px rgba(56, 189, 248, 0.8));
+  }
+  50% {
+    opacity: 1;
+    filter: drop-shadow(0 0 18px rgba(186, 230, 253, 1));
+  }
+}
+
+.animate-mjolnir-strike {
+  animation: mjolnirStrike 2.3s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-mjolnir-runes {
+  animation: mjolnirRunePulse 0.75s ease-in-out infinite;
+}
+
+@keyframes doomOverlayFade {
+  0% { opacity: 0; }
+  12% { opacity: 1; }
+  85% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes doomEmerge {
+  0% {
+    transform: translateY(80px) scale(0.84);
+    opacity: 0;
+    filter: brightness(0.45) blur(4px);
+  }
+  20% {
+    transform: translateY(0) scale(1.02);
+    opacity: 1;
+    filter: brightness(1.08) blur(0px);
+  }
+  78% {
+    transform: translateY(0) scale(1.06);
+    opacity: 1;
+    filter: brightness(1.15) blur(0px);
+  }
+  100% {
+    transform: translateY(30px) scale(1.12);
+    opacity: 0;
+    filter: brightness(0.6) blur(3px);
+  }
+}
+
+@keyframes doomEyesFlare {
+  0%, 14% {
+    opacity: 0.35;
+    transform: scale(0.85);
+  }
+  25%, 75% {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.4);
+  }
+}
+
+.animate-doom-overlay-fade {
+  animation: doomOverlayFade 2.4s ease-in-out forwards;
+}
+
+.animate-doom-emerge {
+  animation: doomEmerge 2.4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-doom-eyes {
+  animation: doomEyesFlare 2.4s ease-in-out forwards;
+}
+
+@keyframes doomScreenShake {
+  0%, 100% { transform: translate(0, 0); }
+  15% { transform: translate(-7px, 4px); }
+  30% { transform: translate(7px, -5px); }
+  45% { transform: translate(-6px, -3px); }
+  60% { transform: translate(6px, 4px); }
+  75% { transform: translate(-3px, 2px); }
+}
+
+.animate-doom-screen-shake {
+  animation: doomScreenShake 0.45s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+@keyframes doomVaporize {
+  0% {
+    opacity: 1;
+    transform: scale(1);
+    filter: brightness(1) blur(0px);
+  }
+  35% {
+    opacity: 0.9;
+    transform: scale(1.02);
+    filter: brightness(1.6) hue-rotate(40deg) drop-shadow(0 0 18px #9CFC33);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.75) translateY(-10px);
+    filter: brightness(2) blur(10px);
+  }
+}
+
+.animate-doom-vaporize {
+  animation: doomVaporize 0.42s ease-out forwards;
+}
+
+@keyframes agamottoOverlayFade {
+  0% { opacity: 0; }
+  12% { opacity: 1; }
+  84% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes agamottoRelicScale {
+  0% {
+    transform: scale(0.65) rotate(-18deg);
+    opacity: 0;
+  }
+  22% {
+    transform: scale(1.06) rotate(4deg);
+    opacity: 1;
+  }
+  45% {
+    transform: scale(1) rotate(0deg);
+    opacity: 1;
+  }
+  82% {
+    transform: scale(1.03) rotate(0deg);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1.22) rotate(8deg);
+    opacity: 0;
+  }
+}
+
+@keyframes agamottoTopLid {
+  0%, 16% {
+    transform: translateY(0);
+  }
+  36%, 74% {
+    transform: translateY(-48px);
+  }
+  92%, 100% {
+    transform: translateY(0);
+  }
+}
+
+@keyframes agamottoBottomLid {
+  0%, 16% {
+    transform: translateY(0);
+  }
+  36%, 74% {
+    transform: translateY(48px);
+  }
+  92%, 100% {
+    transform: translateY(0);
+  }
+}
+
+@keyframes timeStonePulse {
+  0%, 100% {
+    filter: drop-shadow(0 0 14px rgba(156, 252, 51, 0.85));
+    transform: scale(1);
+  }
+  50% {
+    filter: drop-shadow(0 0 32px rgba(156, 252, 51, 1));
+    transform: scale(1.08);
+  }
+}
+
+.animate-agamotto-overlay-fade {
+  animation: agamottoOverlayFade 2.5s ease-in-out forwards;
+}
+
+.animate-agamotto-relic-scale {
+  animation: agamottoRelicScale 2.5s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-agamotto-top-lid {
+  animation: agamottoTopLid 2.5s ease-in-out forwards;
+}
+
+.animate-agamotto-bottom-lid {
+  animation: agamottoBottomLid 2.5s ease-in-out forwards;
+}
+
+.animate-time-stone-pulse {
+  animation: timeStonePulse 0.9s ease-in-out infinite;
+}
+
+@keyframes nervousShiver {
+  0%, 100% { transform: translate(0, 0) rotate(0deg); }
+  25% { transform: translate(-0.9px, 0.5px) rotate(-0.8deg); }
+  50% { transform: translate(0.9px, -0.5px) rotate(0.8deg); }
+  75% { transform: translate(-0.6px, -0.5px) rotate(-0.5deg); }
+}
+
+.animate-nervous-shiver {
+  animation: nervousShiver 0.9s ease-in-out infinite;
+}
+
+@keyframes angerTremble {
+  0%, 100% { transform: scale(1) translate(0, 0); }
+  25% { transform: scale(1.02) translate(-1px, 0.8px); }
+  50% { transform: scale(1.03) translate(1px, -0.8px); }
+  75% { transform: scale(1.015) translate(-0.8px, -0.6px); }
+}
+
+.animate-anger-tremble {
+  animation: angerTremble 0.45s ease-in-out infinite;
+}
+
+@keyframes lovestruckFloat {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-2.5px) scale(1.03); }
+}
+
+.animate-lovestruck-float {
+  animation: lovestruckFloat 2.4s ease-in-out infinite;
+}
+
+@keyframes soulFloat {
+  0%, 100% { transform: translateY(0) translateX(0); }
+  50% { transform: translateY(-3px) translateX(-1px); }
+}
+
+.animate-soul-float {
+  animation: soulFloat 2.8s ease-in-out infinite;
+}
+
+@keyframes islandWaveBar {
+  0%, 100% {
+    transform: scaleY(0.32);
+    opacity: 0.72;
+  }
+  50% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+.animate-island-wave {
+  transform-origin: center;
+  animation: islandWaveBar 0.85s ease-in-out infinite;
+}
+
+@keyframes islandStarTwinkle {
+  0%, 100% {
+    opacity: 0.35;
+    transform: scale(0.82);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.2);
+  }
+}
+
+.animate-island-star {
+  animation: islandStarTwinkle 2.2s ease-in-out infinite;
+}
+
+@keyframes subtleOpticalGleam {
+  0% {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  28% {
+    opacity: 0.17;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.04);
+  }
+}
+
+@keyframes iosSpringPop {
+  0% {
+    opacity: 0.94;
+    transform: translateY(-6px) scale(0.94);
+  }
+  65% {
+    opacity: 1;
+    transform: translateY(1.5px) scale(1.018);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-doom-zoom,
+  .iphone-glass-btn-primary,
+  .ios-spring-pop,
+  .animate-nervous-shiver,
+  .animate-anger-tremble,
+  .animate-lovestruck-float,
+  .animate-soul-float,
+  .animate-island-wave,
+  .animate-island-star {
+    animation: none !important;
+  }
+}
+
+/* Explicit user toggle in Customize Profile to turn off every Doomsday animation (Name Tags & Disco remain animated) */
+.no-doomsday-animations .animate-doom-zoom,
+.no-doomsday-animations .animate-mjolnir-strike,
+.no-doomsday-animations .animate-mjolnir-runes,
+.no-doomsday-animations .animate-doom-overlay-fade,
+.no-doomsday-animations .animate-doom-emerge,
+.no-doomsday-animations .animate-doom-eyes,
+.no-doomsday-animations .animate-doom-screen-shake,
+.no-doomsday-animations.animate-doom-screen-shake,
+.no-doomsday-animations .animate-doom-vaporize,
+.no-doomsday-animations .animate-agamotto-overlay-fade,
+.no-doomsday-animations .animate-agamotto-relic-scale,
+.no-doomsday-animations .animate-agamotto-top-lid,
+.no-doomsday-animations .animate-agamotto-bottom-lid,
+.no-doomsday-animations .animate-time-stone-pulse,
+.no-doomsday-animations .animate-shimmer,
+.no-doomsday-animations .animate-vibrate {
+  animation: none !important;
+}
+
+/* Admin Abuse Disco Party Overlay & Lively Color Shift */
+@keyframes adminAbuseHueShift {
+  0% {
+    background-position: 0% 50%;
+    filter: hue-rotate(0deg) saturate(1.18);
+  }
+  50% {
+    background-position: 100% 50%;
+    filter: hue-rotate(165deg) saturate(1.3);
+  }
+  100% {
+    background-position: 0% 50%;
+    filter: hue-rotate(360deg) saturate(1.18);
+  }
+}
+
+@keyframes discoBallSway {
+  0%, 100% { transform: rotate(-5deg); transform-origin: 50% 0%; }
+  50% { transform: rotate(5deg); transform-origin: 50% 0%; }
+}
+
+@keyframes discoBeamSweepA {
+  0% { transform: rotate(-36deg) scaleY(1); opacity: 0.42; }
+  50% { transform: rotate(28deg) scaleY(1.08); opacity: 0.72; }
+  100% { transform: rotate(-36deg) scaleY(1); opacity: 0.42; }
+}
+
+@keyframes discoBeamSweepB {
+  0% { transform: rotate(34deg) scaleY(1.06); opacity: 0.56; }
+  50% { transform: rotate(-30deg) scaleY(0.95); opacity: 0.34; }
+  100% { transform: rotate(34deg) scaleY(1.06); opacity: 0.56; }
+}
+
+@keyframes discoOrbFacetShift {
+  0% { transform: translateX(0%); }
+  100% { transform: translateX(-50%); }
+}
+
+@keyframes sunfoxSpin {
+  0% {
+    transform: translate(-50%, 0) rotate(0deg) scale(1);
+    filter: hue-rotate(0deg) saturate(1.25);
+  }
+  50% {
+    transform: translate(-50%, 0) rotate(180deg) scale(1.06);
+    filter: hue-rotate(180deg) saturate(1.4);
+  }
+  100% {
+    transform: translate(-50%, 0) rotate(360deg) scale(1);
+    filter: hue-rotate(360deg) saturate(1.25);
+  }
+}
+
+@keyframes discoBurstRing {
+  0% {
+    transform: translate(-50%, -50%) scale(0.35);
+    opacity: 0.95;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(3.2);
+    opacity: 0;
+  }
+}
+
+@keyframes discoConfettiFly {
+  0% {
+    transform: translate(0, 0) scale(0.7) rotate(0deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(var(--dx, 90px), var(--dy, 120px)) scale(1.15) rotate(var(--rot, 240deg));
+    opacity: 0;
+  }
+}
+
+@keyframes dopeCoinFall {
+  0% {
+    transform: translateY(-40px) rotate(0deg) scale(0.85);
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(105vh) rotate(360deg) scale(1.05);
+    opacity: 0;
+  }
+}
+
+@keyframes giftBurstPop {
+  0% {
+    transform: scale(0.84);
+    opacity: 1;
+  }
+  65% {
+    transform: scale(1.04);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes broadcastPop {
+  0% {
+    transform: scale(0.9) translateY(10px);
+    opacity: 1;
+  }
+  35% {
+    transform: scale(1.03) translateY(0);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1) translateY(0);
+    opacity: 1;
+  }
+}
+
+.admin-abuse-party-ambient {
+  background:
+    radial-gradient(circle at 50% 0%, rgba(236, 72, 153, 0.30), transparent 48%),
+    radial-gradient(circle at 14% 28%, rgba(168, 85, 247, 0.28), transparent 52%),
+    radial-gradient(circle at 86% 26%, rgba(56, 189, 248, 0.26), transparent 52%),
+    radial-gradient(circle at 22% 84%, rgba(250, 204, 21, 0.20), transparent 54%),
+    radial-gradient(circle at 80% 86%, rgba(74, 222, 128, 0.24), transparent 52%);
+  background-size: 160% 160%;
+  animation: adminAbuseHueShift 7s linear infinite;
+}
+
+.sunfox-lights-wheel {
+  position: absolute;
+  left: 50%;
+  top: -260px;
+  width: 960px;
+  height: 960px;
+  border-radius: 9999px;
+  background: repeating-conic-gradient(
+    from 0deg,
+    rgba(244, 63, 142, 0.22) 0deg 14deg,
+    transparent 14deg 30deg,
+    rgba(168, 85, 247, 0.24) 30deg 44deg,
+    transparent 44deg 60deg,
+    rgba(34, 211, 238, 0.24) 60deg 74deg,
+    transparent 74deg 90deg,
+    rgba(250, 204, 21, 0.22) 90deg 104deg,
+    transparent 104deg 120deg,
+    rgba(156, 252, 51, 0.22) 120deg 134deg,
+    transparent 134deg 150deg,
+    rgba(249, 115, 22, 0.22) 150deg 164deg,
+    transparent 164deg 180deg
+  );
+  mask-image: radial-gradient(circle at 50% 50%, rgba(0,0,0,0.95) 0%, rgba(0,0,0,0.45) 48%, transparent 72%);
+  -webkit-mask-image: radial-gradient(circle at 50% 50%, rgba(0,0,0,0.95) 0%, rgba(0,0,0,0.45) 48%, transparent 72%);
+  animation: sunfoxSpin 14s linear infinite;
+}
+
+.admin-abuse-active .ios-liquid-panel {
+  border-color: rgba(232, 121, 249, 0.42);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 20px 52px -12px rgba(0, 0, 0, 0.72),
+    0 0 28px rgba(236, 72, 153, 0.24),
+    0 0 26px rgba(56, 189, 248, 0.22);
+}
+
+.disco-ball-rig {
+  animation: discoBallSway 3.4s ease-in-out infinite;
+}
+
+.disco-beam-a {
+  animation: discoBeamSweepA 4.2s ease-in-out infinite;
+}
+
+.disco-beam-b {
+  animation: discoBeamSweepB 3.6s ease-in-out infinite;
+}
+
+.disco-facet-belt {
+  animation: discoOrbFacetShift 2.8s linear infinite;
+}
+
+.animate-disco-burst-ring {
+  animation: discoBurstRing 0.9s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-disco-confetti {
+  animation: discoConfettiFly 1.05s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-dope-coin-fall {
+  animation: dopeCoinFall 2.2s cubic-bezier(0.35, 0.1, 0.65, 1) forwards;
+}
+
+.animate-gift-burst {
+  animation: giftBurstPop 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-broadcast-pop {
+  animation: broadcastPop 0.38s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* ============================================================================
+   ANIMATED PROFILE NAMEPLATES (NAME TAGS) — Faithful Reference Styles
+   ============================================================================ */
+
+.nameplate {
+  position: relative;
+  width: 100%;
+  height: 84px;
+  border-radius: 14px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  padding: 0 20px;
+  --mx: 75%;
+  --my: 50%;
+  box-shadow:
+    0 12px 30px rgba(2, 4, 16, 0.65),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  transition:
+    transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.24s ease,
+    border-color 0.24s ease;
+}
+
+.nameplate::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    circle 160px at var(--mx) var(--my),
+    rgba(255, 255, 255, 0.13) 0%,
+    rgba(255, 255, 255, 0.03) 45%,
+    transparent 75%
+  );
+  opacity: 0;
+  transition: opacity 0.25s ease;
+  z-index: 5;
+  pointer-events: none;
+}
+
+.nameplate:hover::before {
+  opacity: 1;
+}
+
+.nameplate::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 18px rgba(4, 6, 18, 0.42);
+  background-image: radial-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 0);
+  background-size: 3px 3px;
+  z-index: 4;
+  pointer-events: none;
+}
+
+.nameplate:hover {
+  transform: translateY(-1px);
+  box-shadow:
+    0 16px 38px rgba(2, 4, 16, 0.8),
+    inset 0 1px 0 rgba(255, 255, 255, 0.32),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.5);
+  border-color: rgba(255, 255, 255, 0.28);
+}
+
+.nameplate.nameplate-active {
+  border-color: rgba(156, 252, 51, 0.72);
+  box-shadow:
+    0 10px 26px rgba(2, 4, 16, 0.72),
+    0 0 0 1px rgba(156, 252, 51, 0.38),
+    inset 0 1px 0 rgba(255, 255, 255, 0.34);
+}
+
+.nameplate .readability-gradient {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    rgba(6, 8, 22, 0.74) 0%,
+    rgba(6, 8, 22, 0.40) 44%,
+    transparent 76%
+  );
+  z-index: 2;
+  pointer-events: none;
+}
+
+.nameplate .art-layer,
+.nameplate .fx-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.nameplate .art-layer {
+  z-index: 1;
+}
+
+.nameplate .fx-canvas {
+  z-index: 2;
+}
+
+.nameplate .member-text-stack {
+  position: relative;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+}
+
+.nameplate .plate-label {
+  font-size: 16px;
+  font-weight: 600;
+  color: #f8fafc;
+  letter-spacing: -0.01em;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.75);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nameplate .member-substatus {
+  display: block;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: rgba(226, 232, 240, 0.82);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
+  margin-top: 1px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Compact Mode for DM Sidebar, DM Hub & Member Rows */
+.nameplate.nameplate-compact {
+  height: 54px;
+  padding: 0 10px;
+  border-radius: 12px;
+}
+
+.nameplate.nameplate-compact .plate-label {
+  font-size: 13.5px;
+  line-height: 1.2;
+}
+
+.nameplate.nameplate-compact .member-substatus {
+  font-size: 10.5px;
+  line-height: 1.15;
+}
+
+/* 1. Cat Beans */
+.plate-cat-beans {
+  background:
+    radial-gradient(circle at 82% 20%, rgba(192, 132, 252, 0.35) 0%, transparent 55%),
+    linear-gradient(90deg, #0d0b1a 0%, #241042 42%, #43186e 72%, #63229c 100%);
+}
+
+.cat-halftone {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 220px;
+  height: 100%;
+  background-image: radial-gradient(rgba(233, 213, 255, 0.26) 2px, transparent 2.5px);
+  background-size: 9px 9px;
+  mask-image: linear-gradient(to left, rgba(0, 0, 0, 0.9) 25%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to left, rgba(0, 0, 0, 0.9) 25%, transparent 100%);
+  z-index: 1;
+  pointer-events: none;
+}
+
+.cat-clap-stage {
+  position: absolute;
+  right: 12px;
+  bottom: -8px;
+  width: 122px;
+  height: 90px;
+  z-index: 3;
+  pointer-events: none;
+  filter: drop-shadow(0 4px 10px rgba(10, 4, 24, 0.65));
+}
+
+.nameplate-compact .cat-clap-stage {
+  width: 84px;
+  height: 62px;
+  right: 8px;
+  bottom: -6px;
+}
+
+.cat-paw-left {
+  position: absolute;
+  left: 5px;
+  bottom: 0;
+  width: 56px;
+  height: 86px;
+  transform-origin: 35% 100%;
+  animation: catClapLeft 2.1s cubic-bezier(0.25, 1, 0.35, 1) infinite;
+}
+
+.cat-paw-right {
+  position: absolute;
+  right: 5px;
+  bottom: 0;
+  width: 56px;
+  height: 86px;
+  transform-origin: 65% 100%;
+  animation: catClapRight 2.1s cubic-bezier(0.25, 1, 0.35, 1) infinite;
+}
+
+.nameplate-compact .cat-paw-left,
+.nameplate-compact .cat-paw-right {
+  width: 38px;
+  height: 58px;
+}
+
+.cat-contact-shadow {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  width: 16px;
+  height: 48px;
+  transform: translateX(-50%);
+  background: radial-gradient(ellipse at center, rgba(35, 10, 45, 0.75) 0%, transparent 72%);
+  opacity: 0;
+  animation: clapContactShadow 2.1s ease-out infinite;
+}
+
+@keyframes clapContactShadow {
+  0%, 16%, 36%, 60%, 100% {
+    opacity: 0;
+    transform: translateX(-50%) scaleX(0.6);
+  }
+  22%, 42% {
+    opacity: 0.9;
+    transform: translateX(-50%) scaleX(1.1);
+  }
+}
+
+@keyframes catClapLeft {
+  0%, 100% {
+    transform: translate(11px, 2px) rotate(11deg) scale(1);
+  }
+  12% {
+    transform: translate(-4px, 1px) rotate(-15deg) scale(0.97, 1.03);
+  }
+  22% {
+    transform: translate(16px, -2px) rotate(19deg) scale(1.06, 0.95);
+  }
+  32% {
+    transform: translate(1px, 0px) rotate(-8deg) scale(0.99, 1.01);
+  }
+  42% {
+    transform: translate(16px, -2px) rotate(19deg) scale(1.06, 0.95);
+  }
+  56% {
+    transform: translate(8px, -1px) rotate(8deg) scale(1);
+  }
+  76% {
+    transform: translate(11px, 2px) rotate(11deg) scale(1);
+  }
+}
+
+@keyframes catClapRight {
+  0%, 100% {
+    transform: translate(-11px, 2px) rotate(-11deg) scale(1);
+  }
+  12% {
+    transform: translate(4px, 1px) rotate(15deg) scale(0.97, 1.03);
+  }
+  22% {
+    transform: translate(-16px, -2px) rotate(-19deg) scale(1.06, 0.95);
+  }
+  32% {
+    transform: translate(-1px, 0px) rotate(8deg) scale(0.99, 1.01);
+  }
+  42% {
+    transform: translate(-16px, -2px) rotate(-19deg) scale(1.06, 0.95);
+  }
+  56% {
+    transform: translate(-8px, -1px) rotate(-8deg) scale(1);
+  }
+  76% {
+    transform: translate(-11px, 2px) rotate(-11deg) scale(1);
+  }
+}
+
+.clap-impact-burst {
+  position: absolute;
+  left: 50%;
+  top: 10px;
+  width: 46px;
+  height: 34px;
+  transform: translateX(-50%);
+  opacity: 0;
+  animation: clapSparkBurst 2.1s ease-out infinite;
+}
+
+@keyframes clapSparkBurst {
+  0%, 19%, 39%, 100% {
+    opacity: 0;
+    transform: translateX(-50%) scale(0.55) translateY(4px);
+  }
+  22%, 42% {
+    opacity: 1;
+    transform: translateX(-50%) scale(1.08) translateY(-1px);
+  }
+  29%, 49% {
+    opacity: 0;
+    transform: translateX(-50%) scale(1.28) translateY(-7px);
+  }
+}
+
+/* 2. Cityscape */
+.plate-cityscape {
+  background:
+    radial-gradient(circle at 82% 18%, rgba(217, 70, 239, 0.32) 0%, transparent 55%),
+    linear-gradient(90deg, #0b081a 0%, #1d0d3b 42%, #3b1369 74%, #5b1b94 100%);
+}
+
+.city-clouds {
+  position: absolute;
+  right: 10px;
+  top: 4px;
+  width: 280px;
+  height: 46px;
+  z-index: 1;
+  pointer-events: none;
+  animation: cityCloudDrift 16s ease-in-out infinite alternate;
+}
+
+@keyframes cityCloudDrift {
+  0% {
+    transform: translateX(6px);
+  }
+  100% {
+    transform: translateX(-10px);
+  }
+}
+
+/* 3. Spring Paradise */
+.plate-spring {
+  background:
+    radial-gradient(circle at 90% 10%, rgba(254, 249, 195, 0.48) 0%, rgba(253, 224, 71, 0.14) 32%, transparent 56%),
+    linear-gradient(90deg, #091522 0%, #163752 38%, #34739c 70%, #68b3db 100%);
+}
+
+.spring-cloud-1 {
+  animation: springCloudFloat 18s ease-in-out infinite alternate;
+}
+
+.spring-cloud-2 {
+  animation: springCloudFloat 24s ease-in-out infinite alternate-reverse;
+}
+
+@keyframes springCloudFloat {
+  0% {
+    transform: translateX(-6px);
+  }
+  100% {
+    transform: translateX(8px);
+  }
+}
+
+.spring-grass-sway,
+.spring-blossom-sway {
+  transform-origin: 390px 84px;
+  animation: springBreezeSway 3.8s ease-in-out infinite alternate;
+}
+
+@keyframes springBreezeSway {
+  0% {
+    transform: rotate(-1.2deg);
+  }
+  100% {
+    transform: rotate(1.4deg);
+  }
+}
+
+/* 4. Koi Pond */
+.plate-koi {
+  background:
+    radial-gradient(circle at 85% 52%, rgba(56, 189, 248, 0.24) 0%, transparent 56%),
+    linear-gradient(90deg, #071024 0%, #0d2142 44%, #13365e 75%, #194a78 100%);
+}
+
+/* 5. Twilight */
+.plate-twilight {
+  background:
+    radial-gradient(circle at 78% 48%, rgba(96, 165, 250, 0.34) 0%, transparent 58%),
+    linear-gradient(90deg, #060b1f 0%, #0c1d4d 44%, #163782 75%, #2254b8 100%);
+}
+
+.twilight-nebula {
+  position: absolute;
+  right: 14px;
+  top: -10px;
+  width: 240px;
+  height: 104px;
+  background: radial-gradient(ellipse at center, rgba(147, 197, 253, 0.22) 0%, rgba(59, 130, 246, 0.08) 48%, transparent 72%);
+  z-index: 1;
+  pointer-events: none;
+  animation: nebulaPulse 7s ease-in-out infinite alternate;
+}
+
+@keyframes nebulaPulse {
+  0% {
+    opacity: 0.72;
+    transform: scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+}
+
+/* 6. Cherry Blossoms */
+.plate-sakura {
+  background:
+    radial-gradient(circle at 88% 72%, rgba(244, 114, 182, 0.26) 0%, transparent 54%),
+    linear-gradient(90deg, #100824 0%, #25114a 44%, #3d1b73 75%, #552599 100%);
+}
+
+.sakura-cluster-sway {
+  transform-origin: 420px 42px;
+  animation: sakuraBranchSway 4.4s ease-in-out infinite alternate;
+}
+
+@keyframes sakuraBranchSway {
+  0% {
+    transform: rotate(-1.4deg);
+  }
+  100% {
+    transform: rotate(1.1deg);
+  }
+}
+
+/* 7. Vengeance */
+.plate-vengeance {
+  background:
+    radial-gradient(circle at 84% 92%, rgba(244, 114, 208, 0.46) 0%, rgba(192, 38, 211, 0.22) 38%, transparent 64%),
+    linear-gradient(90deg, #0b0614 0%, #220b38 42%, #471369 73%, #701a9c 100%);
+}
+
+.vengeance-glow {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 280px;
+  height: 54px;
+  background: radial-gradient(ellipse 75% 85% at 74% 100%, rgba(255, 180, 245, 0.58) 0%, rgba(217, 70, 239, 0.28) 48%, transparent 80%);
+  z-index: 1;
+  pointer-events: none;
+  animation: vengeanceEmberPulse 1.6s ease-in-out infinite alternate;
+}
+
+@keyframes vengeanceEmberPulse {
+  0% {
+    opacity: 0.78;
+    transform: scaleY(0.94);
+  }
+  100% {
+    opacity: 1;
+    transform: scaleY(1.06);
+  }
+}
+
+/* 8. Angel */
+.plate-angel {
+  background:
+    radial-gradient(circle at 86% 24%, rgba(251, 207, 232, 0.25) 0%, transparent 50%),
+    linear-gradient(90deg, #151024 0%, #2f1940 42%, #4a265c 72%, #6e3978 100%);
+}
+
+.angel-clouds {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 260px;
+  height: 54px;
+  opacity: 0.72;
+  animation: angelCloudDrift 14s ease-in-out infinite alternate;
+  z-index: 1;
+  pointer-events: none;
+}
+
+@keyframes angelCloudDrift {
+  0% {
+    transform: translateX(6px);
+  }
+  100% {
+    transform: translateX(-8px);
+  }
+}
+
+.angel-heart-float {
+  position: absolute;
+  right: 28px;
+  top: 13px;
+  width: 64px;
+  height: 46px;
+  z-index: 3;
+  pointer-events: none;
+  filter: drop-shadow(0 4px 10px rgba(244, 114, 182, 0.35));
+  animation: angelBob 2.8s ease-in-out infinite;
+}
+
+.nameplate-compact .angel-heart-float {
+  width: 44px;
+  height: 32px;
+  right: 16px;
+  top: 10px;
+}
+
+@keyframes angelBob {
+  0%, 100% {
+    transform: translateY(0px) rotate(-2.5deg);
+  }
+  50% {
+    transform: translateY(-5px) rotate(2deg);
+  }
+}
+
+.angel-wing-left {
+  transform-origin: 23px 20px;
+  animation: wingFlapLeft 0.75s ease-in-out infinite alternate;
+}
+
+.angel-wing-right {
+  transform-origin: 41px 20px;
+  animation: wingFlapRight 0.75s ease-in-out infinite alternate;
+}
+
+@keyframes wingFlapLeft {
+  0% {
+    transform: rotate(-15deg) scaleX(1);
+  }
+  100% {
+    transform: rotate(22deg) scaleX(0.82);
+  }
+}
+
+@keyframes wingFlapRight {
+  0% {
+    transform: rotate(15deg) scaleX(1);
+  }
+  100% {
+    transform: rotate(-22deg) scaleX(0.82);
+  }
+}
+
+/* Smooth Latverian scrollbar for chat areas */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(72, 192, 120, 0.34) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: rgba(72, 192, 120, 0.32);
+  border-radius: 9999px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: rgba(156, 252, 51, 0.55);
+}
+
+/* Official Google Sign-In Button */
+.gsi-material-button {
+  user-select: none;
+  -webkit-user-select: none;
+  appearance: none;
+  -webkit-appearance: none;
+  background-color: #ffffff;
+  background-image: none;
+  border: 1px solid #747775;
+  border-radius: 10px;
+  box-sizing: border-box;
+  color: #1f1f1f;
+  cursor: pointer;
+  font-family: 'Roboto', arial, sans-serif;
+  font-size: 12px;
+  height: 34px;
+  letter-spacing: 0.2px;
+  outline: none;
+  overflow: hidden;
+  padding: 0 12px;
+  position: relative;
+  text-align: center;
+  transition: background-color 0.218s, border-color 0.218s, box-shadow 0.218s;
+  vertical-align: middle;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.gsi-material-button:disabled {
+  cursor: default;
+  background-color: #ffffff61;
+  border-color: #1f1f1f1f;
+}
+
+.gsi-material-button:not(:disabled):hover {
+  box-shadow: 0 1px 2px 0 rgba(60, 64, 67, 0.3), 0 1px 3px 1px rgba(60, 64, 67, 0.15);
+}
+
+.gsi-material-button .gsi-material-button-icon {
+  height: 18px;
+  margin-right: 8px;
+  min-width: 18px;
+  width: 18px;
+}
+
+.gsi-material-button .gsi-material-button-content-wrapper {
+  align-items: center;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  height: 100%;
+  justify-content: space-between;
+  position: relative;
+  width: 100%;
+}
+
+.gsi-material-button .gsi-material-button-contents {
+  flex-grow: 1;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: top;
+}
+
+.gsi-material-button .gsi-material-button-state {
+  transition: opacity 0.218s;
+  bottom: 0;
+  left: 0;
+  opacity: 0;
+  position: absolute;
+  right: 0;
+  top: 0;
+}
+
+.gsi-material-button:not(:disabled):hover .gsi-material-button-state {
+  background-color: #303030;
+  opacity: 0.08;
+}
+
+/* ============================================================================
+   Discord-Style Animated Chat Stickers (GPU compositor transform/opacity)
+   ============================================================================ */
+
+@keyframes stkHandWave {
+  0%, 100% { transform: rotate(-20deg); }
+  20% { transform: rotate(22deg); }
+  42% { transform: rotate(-16deg); }
+  64% { transform: rotate(26deg); }
+  84% { transform: rotate(-8deg); }
+}
+
+@keyframes stkBodyBounce {
+  0%, 100% { transform: translateY(0) scale(1, 1); }
+  30% { transform: translateY(-4.5px) scale(0.97, 1.04); }
+  55% { transform: translateY(0.8px) scale(1.03, 0.96); }
+  78% { transform: translateY(-1.5px) scale(0.99, 1.01); }
+}
+
+@keyframes stkBlink {
+  0%, 42%, 47%, 90%, 94%, 100% { transform: scaleY(1); }
+  44.5%, 92% { transform: scaleY(0.1); }
+}
+
+@keyframes stkPopFloat {
+  0%, 100% { transform: translateY(0) scale(0.86) rotate(-4deg); opacity: 0.7; }
+  50% { transform: translateY(-6px) scale(1.12) rotate(6deg); opacity: 1; }
+}
+
+@keyframes stkWaveArc {
+  0%, 100% { opacity: 0.18; transform: scale(0.86); }
+  50% { opacity: 1; transform: scale(1.12); }
+}
+
+@keyframes stkRoflShake {
+  0%, 100% { transform: rotate(-11deg) translateY(0) scale(1, 1); }
+  22% { transform: rotate(-3deg) translateY(-5px) scale(0.97, 1.04); }
+  48% { transform: rotate(-14deg) translateY(1.5px) scale(1.04, 0.96); }
+  74% { transform: rotate(-4deg) translateY(-4px) scale(0.98, 1.03); }
+}
+
+@keyframes stkTearDropLeft {
+  0% { transform: translate(0, 0) scale(0.45); opacity: 0; }
+  18% { opacity: 1; }
+  100% { transform: translate(-15px, 13px) scale(1.15); opacity: 0; }
+}
+
+@keyframes stkTearDropRight {
+  0% { transform: translate(0, 0) scale(0.45); opacity: 0; }
+  18% { opacity: 1; }
+  100% { transform: translate(15px, 13px) scale(1.15); opacity: 0; }
+}
+
+@keyframes stkHeartRise {
+  0% { transform: translateY(6px) scale(0.5) rotate(-8deg); opacity: 0; }
+  25% { opacity: 1; }
+  100% { transform: translateY(-19px) scale(1.18) rotate(8deg); opacity: 0; }
+}
+
+@keyframes stkFlameFlicker {
+  0%, 100% { transform: scale(1, 1) skewX(0deg); }
+  25% { transform: scale(0.95, 1.08) skewX(-3.5deg); }
+  50% { transform: scale(1.04, 0.95) skewX(2.5deg); }
+  75% { transform: scale(0.97, 1.09) skewX(2deg); }
+}
+
+@keyframes stkShadesDrop {
+  0%, 14% { transform: translateY(-24px) rotate(-6deg); opacity: 0.92; }
+  28% { transform: translateY(2px) rotate(1deg); opacity: 1; }
+  34%, 82% { transform: translateY(0) rotate(0deg); opacity: 1; }
+  100% { transform: translateY(-24px) rotate(-6deg); opacity: 0.92; }
+}
+
+@keyframes stkCrownDrop {
+  0%, 100% { transform: translateY(0) rotate(-7deg); }
+  40% { transform: translateY(-8px) rotate(6deg); }
+  62% { transform: translateY(1.5px) rotate(-3deg); }
+  80% { transform: translateY(-2px) rotate(2deg); }
+}
+
+@keyframes stkEyeDart {
+  0%, 26% { transform: translateX(-3.2px); }
+  38%, 66% { transform: translateX(3.2px); }
+  78%, 100% { transform: translateX(0); }
+}
+
+@keyframes stkZzzRise {
+  0% { transform: translate(0, 6px) scale(0.65) rotate(-6deg); opacity: 0; }
+  30% { opacity: 1; }
+  100% { transform: translate(9px, -15px) scale(1.18) rotate(8deg); opacity: 0; }
+}
+
+@keyframes stkClapLeft {
+  0%, 100% { transform: translateX(-7px) rotate(-15deg); }
+  48% { transform: translateX(4px) rotate(7deg) scale(1.04, 0.96); }
+}
+
+@keyframes stkClapRight {
+  0%, 100% { transform: translateX(7px) rotate(15deg); }
+  48% { transform: translateX(-4px) rotate(-7deg) scale(1.04, 0.96); }
+}
+
+@keyframes stkRocketVib {
+  0%, 100% { transform: translate(0, 0) rotate(-3deg); }
+  25% { transform: translate(-1.5px, -3.5px) rotate(-1deg); }
+  50% { transform: translate(1.8px, -6px) rotate(-4deg); }
+  75% { transform: translate(-1.2px, -2px) rotate(-2deg); }
+}
+
+@keyframes stkGroove {
+  0%, 100% { transform: rotate(-8deg) translateY(0) scale(1.02, 0.97); }
+  25% { transform: rotate(0deg) translateY(-5.5px) scale(0.97, 1.04); }
+  50% { transform: rotate(8deg) translateY(0) scale(1.02, 0.97); }
+  75% { transform: rotate(0deg) translateY(-5.5px) scale(0.97, 1.04); }
+}
+
+@keyframes stkStickerEnter {
+  0% { transform: scale(0.76); opacity: 0; }
+  62% { transform: scale(1.07); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+.sticker-diecut {
+  filter:
+    drop-shadow(0 0 2px rgba(255, 255, 255, 0.96))
+    drop-shadow(0 0 1.4px rgba(255, 255, 255, 0.96))
+    drop-shadow(0 9px 18px rgba(0, 0, 0, 0.48));
+}
+
+.animate-stk-enter {
+  animation: stkStickerEnter 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.stk-hand-wave {
+  transform-box: fill-box;
+  transform-origin: 20% 85%;
+  animation: stkHandWave 0.72s ease-in-out infinite;
+}
+
+.stk-body-bounce {
+  transform-box: fill-box;
+  transform-origin: 50% 90%;
+  animation: stkBodyBounce 1.42s ease-in-out infinite;
+}
+
+.stk-blink {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: stkBlink 3.6s ease-in-out infinite;
+}
+
+.stk-pop-float {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: stkPopFloat 1.25s ease-in-out infinite;
+}
+
+.stk-wave-arc {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: stkWaveArc 0.74s ease-in-out infinite;
+}
+
+.stk-rofl {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: stkRoflShake 0.56s ease-in-out infinite;
+}
+
+.stk-tear-l {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: stkTearDropLeft 0.9s ease-out infinite;
+}
+
+.stk-tear-r {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: stkTearDropRight 0.9s ease-out infinite 0.16s;
+}
+
+.stk-heart-rise {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: stkHeartRise 1.65s ease-out infinite;
+}
+
+.stk-flame {
+  transform-box: fill-box;
+  transform-origin: 50% 92%;
+  animation: stkFlameFlicker 0.62s ease-in-out infinite;
+}
+
+.stk-shades {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: stkShadesDrop 3.3s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.stk-crown {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: stkCrownDrop 1.45s ease-in-out infinite;
+}
+
+.stk-eye-dart {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: stkEyeDart 2.3s ease-in-out infinite;
+}
+
+.stk-zzz {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: stkZzzRise 2.1s ease-out infinite;
+}
+
+.stk-clap-l {
+  transform-box: fill-box;
+  transform-origin: 50% 85%;
+  animation: stkClapLeft 0.44s ease-in-out infinite;
+}
+
+.stk-clap-r {
+  transform-box: fill-box;
+  transform-origin: 50% 85%;
+  animation: stkClapRight 0.44s ease-in-out infinite;
+}
+
+.stk-rocket {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: stkRocketVib 0.55s ease-in-out infinite;
+}
+
+.stk-groove {
+  transform-box: fill-box;
+  transform-origin: 50% 88%;
+  animation: stkGroove 1.1s ease-in-out infinite;
+}
+
+@keyframes stkSalute {
+  0%, 22% { transform: rotate(18deg) translateY(3px); }
+  40%, 76% { transform: rotate(-6deg) translateY(-1px); }
+  100% { transform: rotate(18deg) translateY(3px); }
+}
+
+@keyframes stkSteamRise {
+  0% { transform: translateY(4px) scale(0.75); opacity: 0; }
+  30% { opacity: 0.92; }
+  100% { transform: translateY(-13px) scale(1.12); opacity: 0; }
+}
+
+@keyframes stkBongoL {
+  0%, 45%, 100% { transform: translateY(0) rotate(0deg); }
+  20% { transform: translateY(8px) rotate(-8deg) scale(1.06, 0.92); }
+}
+
+@keyframes stkBongoR {
+  0%, 50%, 95%, 100% { transform: translateY(0) rotate(0deg); }
+  72% { transform: translateY(8px) rotate(8deg) scale(1.06, 0.92); }
+}
+
+@keyframes stkTrophyHop {
+  0%, 100% { transform: translateY(0) rotate(-3deg) scale(1); }
+  35% { transform: translateY(-7px) rotate(3deg) scale(1.04); }
+  65% { transform: translateY(1px) rotate(-2deg) scale(0.98); }
+}
+
+@keyframes stkDiscoSpin {
+  0% { transform: rotate(0deg) scale(1); }
+  50% { transform: rotate(180deg) scale(1.05); }
+  100% { transform: rotate(360deg) scale(1); }
+}
+
+@keyframes stkFacepalm {
+  0%, 24% { transform: translateY(-7px) rotate(-8deg); }
+  48%, 78% { transform: translateY(0) rotate(3deg); }
+  100% { transform: translateY(-7px) rotate(-8deg); }
+}
+
+@keyframes stkShook {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  20% { transform: translate(-2px, -1px) scale(1.04); }
+  40% { transform: translate(2px, 1px) scale(0.98); }
+  60% { transform: translate(-1.5px, 1px) scale(1.03); }
+  80% { transform: translate(1.5px, -1px) scale(0.99); }
+}
+
+@keyframes stkHugSqueeze {
+  0%, 100% { transform: scaleX(1) scaleY(1); }
+  50% { transform: scaleX(1.07) scaleY(0.95); }
+}
+
+@keyframes stkBannerPop {
+  0%, 100% { transform: rotate(-2.5deg) scale(1); }
+  50% { transform: rotate(2.5deg) scale(1.05); }
+}
+
+/* New sticker animations */
+@keyframes stkHighFiveL {
+  0%, 100% { transform: translateX(-8px) rotate(-18deg); }
+  42% { transform: translateX(3px) rotate(4deg) scale(1.06, 0.95); }
+  56% { transform: translateX(0px) rotate(0deg); }
+}
+
+@keyframes stkHighFiveR {
+  0%, 100% { transform: translateX(8px) rotate(18deg); }
+  42% { transform: translateX(-3px) rotate(-4deg) scale(1.06, 0.95); }
+  56% { transform: translateX(0px) rotate(0deg); }
+}
+
+@keyframes stkPeekSide {
+  0%, 18%, 100% { transform: translateX(-10px) rotate(-6deg); }
+  45%, 76% { transform: translateX(0) rotate(2deg); }
+}
+
+@keyframes stkSunSpin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+@keyframes stkSunRise {
+  0%, 100% { transform: translateY(3px) scale(0.98); }
+  50% { transform: translateY(-4px) scale(1.04); }
+}
+
+@keyframes stkChefKiss {
+  0%, 100% { transform: rotate(-6deg) scale(1); }
+  35% { transform: rotate(8deg) scale(1.06) translateY(-4px); }
+  55% { transform: rotate(12deg) scale(1.08) translate(3px, -6px); }
+}
+
+@keyframes stkKissPuff {
+  0%, 28% { transform: translate(0, 0) scale(0.5); opacity: 0; }
+  55% { opacity: 1; transform: translate(6px, -7px) scale(1.1); }
+  100% { opacity: 0; transform: translate(16px, -16px) scale(1.3); }
+}
+
+@keyframes stkStreamFlow {
+  0%, 100% { transform: scaleY(0.96) translateY(0); opacity: 0.85; }
+  50% { transform: scaleY(1.06) translateY(2px); opacity: 1; }
+}
+
+@keyframes stkBonkSwing {
+  0%, 25%, 100% { transform: rotate(-38deg) translateY(-2px); }
+  42% { transform: rotate(16deg) translateY(4px) scale(1.05, 0.95); }
+  55% { transform: rotate(10deg) translateY(2px); }
+}
+
+@keyframes stkBonkBurst {
+  0%, 36%, 68%, 100% { transform: scale(0.5); opacity: 0; }
+  44% { transform: scale(1.18); opacity: 1; }
+  58% { transform: scale(1.02); opacity: 0.7; }
+}
+
+@keyframes stkConfettiShoot {
+  0% { transform: translate(-6px, 8px) scale(0.4) rotate(0deg); opacity: 0; }
+  20% { opacity: 1; }
+  100% { transform: translate(14px, -18px) scale(1.1) rotate(160deg); opacity: 0; }
+}
+
+@keyframes stkCoinRain {
+  0% { transform: translateY(-12px) rotate(-12deg) scale(0.8); opacity: 0; }
+  20% { opacity: 1; }
+  85% { opacity: 1; }
+  100% { transform: translateY(16px) rotate(18deg) scale(1); opacity: 0; }
+}
+
+@keyframes stkBoltPulse {
+  0%, 100% { transform: scale(1) rotate(-2deg); }
+  40% { transform: scale(1.08) rotate(2deg); }
+  55% { transform: scale(0.97) rotate(-1deg); }
+}
+
+@keyframes stkGhostFloat {
+  0%, 100% { transform: translateY(2px) rotate(-4deg); }
+  50% { transform: translateY(-6px) rotate(4deg); }
+}
+
+@keyframes stkControllerTilt {
+  0%, 100% { transform: rotate(-5deg) translateY(0); }
+  25% { transform: rotate(4deg) translateY(-3px); }
+  50% { transform: rotate(-3deg) translateY(-5px); }
+  75% { transform: rotate(5deg) translateY(-2px); }
+}
+
+@keyframes stkBtnPress {
+  0%, 40%, 100% { transform: scale(1); opacity: 0.9; }
+  55% { transform: scale(0.75); opacity: 1; }
+}
+
+.stk-salute {
+  transform-box: fill-box;
+  transform-origin: 20% 85%;
+  animation: stkSalute 2s ease-in-out infinite;
+}
+
+.stk-steam {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: stkSteamRise 1.7s ease-out infinite;
+}
+
+.stk-bongo-l {
+  transform-box: fill-box;
+  transform-origin: 50% 15%;
+  animation: stkBongoL 0.48s ease-in-out infinite;
+}
+
+.stk-bongo-r {
+  transform-box: fill-box;
+  transform-origin: 50% 15%;
+  animation: stkBongoR 0.48s ease-in-out infinite;
+}
+
+.stk-trophy-hop {
+  transform-box: fill-box;
+  transform-origin: 50% 85%;
+  animation: stkTrophyHop 1.3s ease-in-out infinite;
+}
+
+.stk-disco-spin {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: stkDiscoSpin 4.4s linear infinite;
+}
+
+.stk-facepalm {
+  transform-box: fill-box;
+  transform-origin: 50% 90%;
+  animation: stkFacepalm 2.2s ease-in-out infinite;
+}
+
+.stk-shook {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: stkShook 0.42s ease-in-out infinite;
+}
+
+.stk-hug-squeeze {
+  transform-box: fill-box;
+  transform-origin: 50% 75%;
+  animation: stkHugSqueeze 1.4s ease-in-out infinite;
+}
+
+.stk-banner-pop {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: stkBannerPop 1.6s ease-in-out infinite;
+}
+
+.stk-highfive-l {
+  transform-box: fill-box;
+  transform-origin: 30% 90%;
+  animation: stkHighFiveL 0.9s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.stk-highfive-r {
+  transform-box: fill-box;
+  transform-origin: 70% 90%;
+  animation: stkHighFiveR 0.9s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.stk-peek {
+  transform-box: fill-box;
+  transform-origin: left center;
+  animation: stkPeekSide 2.6s ease-in-out infinite;
+}
+
+.stk-sun-spin {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: stkSunSpin 10s linear infinite;
+}
+
+.stk-sun-rise {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: stkSunRise 2.4s ease-in-out infinite;
+}
+
+.stk-chef-kiss {
+  transform-box: fill-box;
+  transform-origin: 45% 85%;
+  animation: stkChefKiss 1.9s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.stk-kiss-puff {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: stkKissPuff 1.9s ease-out infinite;
+}
+
+.stk-stream {
+  transform-box: fill-box;
+  transform-origin: top center;
+  animation: stkStreamFlow 0.52s ease-in-out infinite;
+}
+
+.stk-bonk-swing {
+  transform-box: fill-box;
+  transform-origin: 18% 82%;
+  animation: stkBonkSwing 1.15s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.stk-bonk-burst {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: stkBonkBurst 1.15s ease-out infinite;
+}
+
+.stk-confetti-shoot {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: stkConfettiShoot 1.35s ease-out infinite;
+}
+
+.stk-coin-rain {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: stkCoinRain 1.5s linear infinite;
+}
+
+.stk-bolt-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: stkBoltPulse 1.1s ease-in-out infinite;
+}
+
+.stk-ghost-float {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: stkGhostFloat 2.1s ease-in-out infinite;
+}
+
+.stk-controller {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: stkControllerTilt 1.3s ease-in-out infinite;
+}
+
+.stk-btn-press {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: stkBtnPress 0.9s ease-in-out infinite;
+}
+
+@keyframes islandMessageProgress {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+
+.animate-island-msg-progress {
+  transform-origin: left center;
+  animation-name: islandMessageProgress;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stk-hand-wave,
+  .stk-body-bounce,
+  .stk-blink,
+  .stk-pop-float,
+  .stk-wave-arc,
+  .stk-rofl,
+  .stk-tear-l,
+  .stk-tear-r,
+  .stk-heart-rise,
+  .stk-flame,
+  .stk-shades,
+  .stk-crown,
+  .stk-eye-dart,
+  .stk-zzz,
+  .stk-clap-l,
+  .stk-clap-r,
+  .stk-rocket,
+  .stk-groove,
+  .stk-salute,
+  .stk-steam,
+  .stk-bongo-l,
+  .stk-bongo-r,
+  .stk-trophy-hop,
+  .stk-disco-spin,
+  .stk-facepalm,
+  .stk-shook,
+  .stk-hug-squeeze,
+  .stk-banner-pop,
+  .stk-highfive-l,
+  .stk-highfive-r,
+  .stk-peek,
+  .stk-sun-spin,
+  .stk-sun-rise,
+  .stk-chef-kiss,
+  .stk-kiss-puff,
+  .stk-stream,
+  .stk-bonk-swing,
+  .stk-bonk-burst,
+  .stk-confetti-shoot,
+  .stk-coin-rain,
+  .stk-bolt-pulse,
+  .stk-ghost-float,
+  .stk-controller,
+  .stk-btn-press,
+  .animate-island-msg-progress {
+    animation: none !important;
+  }
+}
+

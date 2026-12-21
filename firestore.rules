@@ -1,0 +1,630 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Reusable Hardened Primitives ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function incoming() {
+      return request.resource.data;
+    }
+    function existing() {
+      return resource.data;
+    }
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+    function isOwnerUid(uid) {
+      return isVerified() && request.auth.uid == uid;
+    }
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 's.panshul.nakrani@fsksurat.in' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+    function isOptString(data, key, maxLen) {
+      return !(key in data) || data[key] == null || (data[key] is string && data[key].size() <= maxLen);
+    }
+    function isOptNumber(data, key) {
+      return !(key in data) || data[key] == null || (data[key] is int || data[key] is float);
+    }
+    function isValidOwnedDesigns(data) {
+      return !('owned_designs' in data) || (
+        data.owned_designs is list &&
+        data.owned_designs.size() <= 100 &&
+        (data.owned_designs.size() == 0 || data.owned_designs[0] is string)
+      );
+    }
+    function roomExists(roomId) {
+      return exists(/databases/$(database)/documents/rooms/$(roomId));
+    }
+    function getRoomData(roomId) {
+      return get(/databases/$(database)/documents/rooms/$(roomId)).data;
+    }
+    function isRoomMember(roomId) {
+      return exists(/databases/$(database)/documents/rooms/$(roomId)/members/$(request.auth.uid));
+    }
+    function canAccessRoomData(rd, roomId) {
+      return rd.is_public == true ||
+        rd.owner_id == request.auth.uid ||
+        ('dm_participant_a' in rd && rd.dm_participant_a == request.auth.uid) ||
+        ('dm_participant_b' in rd && rd.dm_participant_b == request.auth.uid) ||
+        isRoomMember(roomId) ||
+        isAdmin();
+    }
+    function canAccessRoom(roomId) {
+      return isVerified() && roomExists(roomId) && canAccessRoomData(getRoomData(roomId), roomId);
+    }
+    function canManageRoom(roomId) {
+      return isVerified() && roomExists(roomId) && (
+        getRoomData(roomId).owner_id == request.auth.uid || isAdmin()
+      );
+    }
+
+    // --- Validation Blueprints (no existing()/diff() inside helpers) ---
+    function isValidAdminRecord(data) {
+      return data.keys().hasAll(['userId', 'createdAt']) &&
+        data.keys().hasOnly(['userId', 'createdAt']) &&
+        isValidId(data.userId) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidPublicProfile(data) {
+      return data.keys().hasAll(['id', 'username', 'status', 'is_permanent_owner', 'created_at']) &&
+        data.keys().hasOnly([
+          'id', 'username', 'display_name', 'avatar_url', 'profile_image_url',
+          'status', 'custom_status', 'bio', 'banner_design', 'quote',
+          'pronouns', 'location', 'bg_design', 'dopes', 'sent_messages_count',
+          'owned_designs', 'equipped_design_id', 'equipped_island_id',
+          'equipped_nameplate_id', 'is_permanent_owner', 'mod_expires_at',
+          'disable_doomsday_animations', 'created_at', 'updated_at'
+        ]) &&
+        isValidId(data.id) &&
+        data.username is string && data.username.size() >= 1 && data.username.size() <= 40 &&
+        data.status is string && data.status in ['online', 'dnd', 'offline'] &&
+        data.is_permanent_owner is bool &&
+        data.created_at is timestamp &&
+        (!('updated_at' in data) || data.updated_at is timestamp) &&
+        isOptString(data, 'display_name', 60) &&
+        isOptString(data, 'avatar_url', 2048) &&
+        isOptString(data, 'profile_image_url', 2048) &&
+        isOptString(data, 'custom_status', 120) &&
+        isOptString(data, 'bio', 400) &&
+        isOptString(data, 'banner_design', 64) &&
+        isOptString(data, 'quote', 200) &&
+        isOptString(data, 'pronouns', 40) &&
+        isOptString(data, 'location', 80) &&
+        isOptString(data, 'bg_design', 64) &&
+        isOptString(data, 'equipped_design_id', 80) &&
+        isOptString(data, 'equipped_island_id', 80) &&
+        isOptString(data, 'equipped_nameplate_id', 80) &&
+        isOptString(data, 'mod_expires_at', 64) &&
+        (!('dopes' in data) || (data.dopes is int && data.dopes >= 0 && data.dopes <= 1000000000)) &&
+        (!('sent_messages_count' in data) || (data.sent_messages_count is int && data.sent_messages_count >= 0)) &&
+        (!('disable_doomsday_animations' in data) || data.disable_doomsday_animations is bool) &&
+        isValidOwnedDesigns(data);
+    }
+
+    function isValidPrivateUserInfo(data) {
+      return data.keys().hasAll(['userId', 'email', 'login_id']) &&
+        data.keys().hasOnly(['userId', 'email', 'login_id', 'dopes_gifted_today', 'dopes_gift_date', 'updated_at']) &&
+        isValidId(data.userId) &&
+        data.email is string && data.email.size() <= 254 &&
+        data.login_id is string && data.login_id.size() >= 1 && data.login_id.size() <= 24 &&
+        (!('dopes_gifted_today' in data) || (data.dopes_gifted_today is int && data.dopes_gifted_today >= 0 && data.dopes_gifted_today <= 1000000)) &&
+        isOptString(data, 'dopes_gift_date', 32) &&
+        (!('updated_at' in data) || data.updated_at is timestamp);
+    }
+
+    function isValidRoom(data) {
+      return data.keys().hasAll(['id', 'name', 'join_code', 'is_public', 'owner_id', 'created_at']) &&
+        data.keys().hasOnly([
+          'id', 'name', 'join_code', 'is_public', 'owner_id',
+          'dm_participant_a', 'dm_participant_b', 'icon_url', 'created_at'
+        ]) &&
+        isValidId(data.id) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.join_code is string && data.join_code.size() >= 1 && data.join_code.size() <= 24 &&
+        data.is_public is bool &&
+        isValidId(data.owner_id) &&
+        isOptString(data, 'dm_participant_a', 128) &&
+        isOptString(data, 'dm_participant_b', 128) &&
+        isOptString(data, 'icon_url', 2048) &&
+        data.created_at is timestamp;
+    }
+
+    function isValidRoomMember(data) {
+      return data.keys().hasAll(['room_id', 'user_id', 'joined_at']) &&
+        data.keys().hasOnly(['room_id', 'user_id', 'joined_at']) &&
+        isValidId(data.room_id) &&
+        isValidId(data.user_id) &&
+        data.joined_at is timestamp;
+    }
+
+    function isValidSubRoom(data) {
+      return data.keys().hasAll(['id', 'room_id', 'name', 'type', 'ordinal', 'created_at']) &&
+        data.keys().hasOnly(['id', 'room_id', 'name', 'type', 'ordinal', 'created_at']) &&
+        isValidId(data.id) &&
+        isValidId(data.room_id) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 60 &&
+        data.type is string && data.type in ['text', 'voice'] &&
+        data.ordinal is int && data.ordinal >= 0 && data.ordinal <= 1000 &&
+        data.created_at is timestamp;
+    }
+
+    function isValidMessage(data) {
+      return data.keys().hasAll(['id', 'room_id', 'user_id', 'username', 'content', 'created_at']) &&
+        data.keys().hasOnly([
+          'id', 'room_id', 'sub_room_id', 'user_id', 'username', 'content',
+          'image_url', 'voice_url', 'voice_duration', 'poll_id', 'meeting_id',
+          'reply_to', 'created_at'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.room_id) &&
+        isOptString(data, 'sub_room_id', 128) &&
+        isValidId(data.user_id) &&
+        data.username is string && data.username.size() >= 1 && data.username.size() <= 60 &&
+        data.content is string && data.content.size() <= 4000 &&
+        isOptString(data, 'image_url', 2048) &&
+        isOptString(data, 'voice_url', 2048) &&
+        isOptNumber(data, 'voice_duration') &&
+        isOptString(data, 'poll_id', 128) &&
+        isOptString(data, 'meeting_id', 128) &&
+        isOptString(data, 'reply_to', 128) &&
+        data.created_at is timestamp;
+    }
+
+    function isValidFriend(data) {
+      return data.keys().hasAll(['id', 'requester_id', 'addressee_id', 'status', 'created_at']) &&
+        data.keys().hasOnly(['id', 'requester_id', 'addressee_id', 'status', 'created_at', 'responded_at']) &&
+        isValidId(data.id) &&
+        isValidId(data.requester_id) &&
+        isValidId(data.addressee_id) &&
+        data.requester_id != data.addressee_id &&
+        data.status is string && data.status in ['pending', 'accepted', 'declined'] &&
+        data.created_at is timestamp &&
+        isOptString(data, 'responded_at', 64);
+    }
+
+    function isValidRoomInvite(data) {
+      return data.keys().hasAll(['id', 'room_id', 'inviter_id', 'invitee_id', 'status', 'created_at']) &&
+        data.keys().hasOnly(['id', 'room_id', 'inviter_id', 'invitee_id', 'status', 'created_at']) &&
+        isValidId(data.id) &&
+        isValidId(data.room_id) &&
+        isValidId(data.inviter_id) &&
+        isValidId(data.invitee_id) &&
+        data.status is string && data.status in ['pending', 'accepted', 'declined'] &&
+        data.created_at is timestamp;
+    }
+
+    function isValidRoomRead(data) {
+      return data.keys().hasAll(['id', 'user_id', 'room_id', 'last_read_at']) &&
+        data.keys().hasOnly(['id', 'user_id', 'room_id', 'last_read_at']) &&
+        isValidId(data.id) &&
+        isValidId(data.user_id) &&
+        isValidId(data.room_id) &&
+        data.last_read_at is string && data.last_read_at.size() <= 64;
+    }
+
+    function isValidVoicePresence(data) {
+      return data.keys().hasAll(['user_id', 'channel_id', 'username', 'muted', 'cameraEnabled', 'screenSharing', 'updated_at']) &&
+        data.keys().hasOnly(['user_id', 'channel_id', 'username', 'avatar_url', 'muted', 'cameraEnabled', 'screenSharing', 'updated_at']) &&
+        isValidId(data.user_id) &&
+        isValidId(data.channel_id) &&
+        data.username is string && data.username.size() >= 1 && data.username.size() <= 60 &&
+        isOptString(data, 'avatar_url', 2048) &&
+        data.muted is bool &&
+        data.cameraEnabled is bool &&
+        data.screenSharing is bool &&
+        data.updated_at is timestamp;
+    }
+
+    function isValidVoiceSignal(data) {
+      return data.keys().hasAll(['id', 'channel_id', 'from', 'to', 'type', 'created_at']) &&
+        data.keys().hasOnly(['id', 'channel_id', 'from', 'to', 'type', 'payload', 'created_at']) &&
+        isValidId(data.id) &&
+        isValidId(data.channel_id) &&
+        isValidId(data.from) &&
+        isValidId(data.to) &&
+        data.type is string && data.type.size() >= 1 && data.type.size() <= 40 &&
+        (!('payload' in data) || data.payload == null || data.payload is map) &&
+        data.created_at is timestamp;
+    }
+
+    function isValidCallRing(data) {
+      return data.keys().hasAll(['id', 'from', 'to', 'room_id', 'type', 'created_at']) &&
+        data.keys().hasOnly(['id', 'from', 'to', 'room_id', 'type', 'payload', 'created_at']) &&
+        isValidId(data.id) &&
+        isValidId(data.from) &&
+        isValidId(data.to) &&
+        isValidId(data.room_id) &&
+        data.type is string && data.type in ['ring', 'accept', 'reject', 'dnd', 'cancel', 'end'] &&
+        (!('payload' in data) || data.payload == null || data.payload is map) &&
+        data.created_at is timestamp;
+    }
+
+    function isValidAdminAbuseEvent(data) {
+      return data.keys().hasAll(['id', 'title', 'starts_at', 'ends_at', 'created_by', 'created_at']) &&
+        data.keys().hasOnly(['id', 'title', 'starts_at', 'ends_at', 'created_by', 'created_at', 'cancelled_at']) &&
+        isValidId(data.id) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        data.starts_at is string && data.starts_at.size() <= 64 &&
+        data.ends_at is string && data.ends_at.size() <= 64 &&
+        isValidId(data.created_by) &&
+        data.created_at is timestamp &&
+        isOptString(data, 'cancelled_at', 64);
+    }
+
+    function isValidAdminAbuseBroadcast(data) {
+      return data.keys().hasAll(['id', 'message', 'created_by', 'created_at']) &&
+        data.keys().hasOnly(['id', 'message', 'created_by', 'created_at', 'cleared_at']) &&
+        isValidId(data.id) &&
+        data.message is string && data.message.size() >= 1 && data.message.size() <= 500 &&
+        isValidId(data.created_by) &&
+        data.created_at is timestamp &&
+        isOptString(data, 'cleared_at', 64);
+    }
+
+    function isValidDopeGift(data) {
+      return data.keys().hasAll(['id', 'sender_id', 'recipient_id', 'amount', 'created_at']) &&
+        data.keys().hasOnly(['id', 'sender_id', 'recipient_id', 'amount', 'note', 'created_at']) &&
+        isValidId(data.id) &&
+        isValidId(data.sender_id) &&
+        isValidId(data.recipient_id) &&
+        data.amount is int && data.amount >= 1 && data.amount <= 100000 &&
+        isOptString(data, 'note', 200) &&
+        data.created_at is timestamp;
+    }
+
+    // --- Startup connectivity check ---
+    match /test/connection {
+      allow get: if true;
+      allow list, write: if false;
+    }
+
+    // --- Admins (owner-controlled) ---
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && (isOwnerUid(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) && isAdmin() && isValidAdminRecord(incoming()) && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // --- Public Profiles (ZERO PII — safe for People directory & chat headers) ---
+    match /public_profiles/{userId} {
+      allow get: if isValidId(userId) && isVerified();
+      allow list: if isVerified();
+      allow create: if isValidId(userId) && isOwnerUid(userId) &&
+        isValidPublicProfile(incoming()) &&
+        incoming().id == userId &&
+        incoming().created_at == request.time &&
+        (isAdmin() || (incoming().is_permanent_owner == false && (!('mod_expires_at' in incoming()) || incoming().mod_expires_at == null)));
+      allow update: if isValidId(userId) && isVerified() &&
+        isValidPublicProfile(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().created_at == existing().created_at &&
+        (
+          isAdmin() ||
+          (isOwnerUid(userId) &&
+            incoming().is_permanent_owner == existing().is_permanent_owner &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'username', 'display_name', 'avatar_url', 'profile_image_url',
+              'status', 'custom_status', 'bio', 'banner_design', 'quote',
+              'pronouns', 'location', 'bg_design', 'dopes', 'sent_messages_count',
+              'owned_designs', 'equipped_design_id', 'equipped_island_id',
+              'equipped_nameplate_id', 'disable_doomsday_animations', 'updated_at'
+            ])
+          )
+        );
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // --- Private User Info (strictly isolated PII) ---
+    match /users/{userId}/private/{docId} {
+      allow get: if isValidId(userId) && isValidId(docId) && docId == 'info' && (isOwnerUid(userId) || isAdmin());
+      allow list: if false;
+      allow create: if isValidId(userId) && isValidId(docId) && docId == 'info' &&
+        isOwnerUid(userId) && isValidPrivateUserInfo(incoming()) &&
+        incoming().userId == userId;
+      allow update: if isValidId(userId) && isValidId(docId) && docId == 'info' &&
+        isValidPrivateUserInfo(incoming()) &&
+        incoming().userId == existing().userId &&
+        (isAdmin() || (isOwnerUid(userId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['email', 'dopes_gifted_today', 'dopes_gift_date', 'updated_at'])));
+      allow delete: if isValidId(userId) && isValidId(docId) && isAdmin();
+    }
+
+    // --- Rooms & DMs ---
+    match /rooms/{roomId} {
+      allow get: if isValidId(roomId) && isVerified() && canAccessRoomData(existing(), roomId);
+      allow list: if isVerified() && (
+        resource.data.is_public == true ||
+        resource.data.owner_id == request.auth.uid ||
+        resource.data.dm_participant_a == request.auth.uid ||
+        resource.data.dm_participant_b == request.auth.uid ||
+        isAdmin()
+      );
+      allow create: if isValidId(roomId) && isVerified() &&
+        isValidRoom(incoming()) &&
+        incoming().id == roomId &&
+        incoming().owner_id == request.auth.uid &&
+        incoming().created_at == request.time &&
+        (
+          !incoming().is_public ||
+          isAdmin() ||
+          (roomId == '00000000-0000-0000-0000-000000000001' && incoming().name == 'General' && incoming().join_code == 'PUBLIC')
+        );
+      allow update: if isValidId(roomId) && isVerified() &&
+        isValidRoom(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().created_at == existing().created_at &&
+        incoming().owner_id == existing().owner_id &&
+        (isAdmin() || (existing().owner_id == request.auth.uid &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'icon_url'])));
+      allow delete: if isValidId(roomId) && isVerified() && (isAdmin() || existing().owner_id == request.auth.uid) && roomId != '00000000-0000-0000-0000-000000000001';
+
+      // Subcollection: room members (Master Gate)
+      match /members/{memberId} {
+        allow get: if isValidId(roomId) && isValidId(memberId) && canAccessRoom(roomId);
+        allow list: if isValidId(roomId) && isVerified() && (
+          resource.data.user_id == request.auth.uid ||
+          canAccessRoom(roomId)
+        );
+        allow create: if isValidId(roomId) && isValidId(memberId) && isVerified() &&
+          isValidRoomMember(incoming()) &&
+          incoming().room_id == roomId &&
+          incoming().user_id == memberId &&
+          incoming().joined_at == request.time &&
+          roomExists(roomId) &&
+          (
+            isAdmin() ||
+            getRoomData(roomId).is_public == true ||
+            getRoomData(roomId).owner_id == request.auth.uid ||
+            (getRoomData(roomId).dm_participant_a == memberId || getRoomData(roomId).dm_participant_b == memberId) ||
+            memberId == request.auth.uid
+          );
+        allow update: if false;
+        allow delete: if isValidId(roomId) && isValidId(memberId) && (isAdmin() || isOwnerUid(memberId) || canManageRoom(roomId));
+      }
+
+      // Subcollection: text/voice channels
+      match /sub_rooms/{subRoomId} {
+        allow get: if isValidId(roomId) && isValidId(subRoomId) && canAccessRoom(roomId);
+        allow list: if isValidId(roomId) && canAccessRoom(roomId);
+        allow create: if isValidId(roomId) && isValidId(subRoomId) && isVerified() &&
+          isValidSubRoom(incoming()) &&
+          incoming().id == subRoomId &&
+          incoming().room_id == roomId &&
+          incoming().created_at == request.time &&
+          roomExists(roomId) &&
+          (
+            canManageRoom(roomId) ||
+            (roomId == '00000000-0000-0000-0000-000000000001' &&
+              subRoomId in [
+                '20000000-0000-0000-0000-000000000001',
+                '20000000-0000-0000-0000-000000000002',
+                '20000000-0000-0000-0000-000000000003'
+              ])
+          );
+        allow update: if isValidId(roomId) && isValidId(subRoomId) && isVerified() &&
+          isValidSubRoom(incoming()) &&
+          incoming().id == existing().id &&
+          incoming().room_id == existing().room_id &&
+          incoming().created_at == existing().created_at &&
+          canManageRoom(roomId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'ordinal']);
+        allow delete: if isValidId(roomId) && isValidId(subRoomId) && canManageRoom(roomId);
+      }
+
+      // Subcollection: messages
+      match /messages/{messageId} {
+        allow get: if isValidId(roomId) && isValidId(messageId) && canAccessRoom(roomId);
+        allow list: if isValidId(roomId) && canAccessRoom(roomId);
+        allow create: if isValidId(roomId) && isValidId(messageId) && isVerified() &&
+          isValidMessage(incoming()) &&
+          incoming().id == messageId &&
+          incoming().room_id == roomId &&
+          incoming().user_id == request.auth.uid &&
+          incoming().created_at == request.time &&
+          roomExists(roomId) &&
+          canAccessRoom(roomId);
+        allow update: if isValidId(roomId) && isValidId(messageId) && isVerified() &&
+          isValidMessage(incoming()) &&
+          incoming().id == existing().id &&
+          incoming().room_id == existing().room_id &&
+          incoming().user_id == existing().user_id &&
+          incoming().created_at == existing().created_at &&
+          (isAdmin() || isOwnerUid(existing().user_id)) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['content']);
+        allow delete: if isValidId(roomId) && isValidId(messageId) && isVerified() &&
+          (isAdmin() || isOwnerUid(existing().user_id) || canManageRoom(roomId));
+      }
+    }
+
+    // --- Friends ---
+    match /friends/{friendshipId} {
+      allow get: if isValidId(friendshipId) && isVerified() &&
+        (existing().requester_id == request.auth.uid || existing().addressee_id == request.auth.uid || isAdmin());
+      allow list: if isVerified() &&
+        (resource.data.requester_id == request.auth.uid || resource.data.addressee_id == request.auth.uid || isAdmin());
+      allow create: if isValidId(friendshipId) && isVerified() &&
+        isValidFriend(incoming()) &&
+        incoming().id == friendshipId &&
+        incoming().requester_id == request.auth.uid &&
+        incoming().status == 'pending' &&
+        incoming().created_at == request.time;
+      allow update: if isValidId(friendshipId) && isVerified() &&
+        isValidFriend(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().requester_id == existing().requester_id &&
+        incoming().addressee_id == existing().addressee_id &&
+        incoming().created_at == existing().created_at &&
+        existing().status == 'pending' &&
+        (isAdmin() || (existing().addressee_id == request.auth.uid &&
+          incoming().status in ['accepted', 'declined'] &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'responded_at'])));
+      allow delete: if isValidId(friendshipId) && isVerified() &&
+        (existing().requester_id == request.auth.uid || existing().addressee_id == request.auth.uid || isAdmin());
+    }
+
+    // --- Room Invites ---
+    match /room_invites/{inviteId} {
+      allow get: if isValidId(inviteId) && isVerified() &&
+        (existing().inviter_id == request.auth.uid || existing().invitee_id == request.auth.uid || isAdmin());
+      allow list: if isVerified() &&
+        (resource.data.inviter_id == request.auth.uid || resource.data.invitee_id == request.auth.uid || isAdmin());
+      allow create: if isValidId(inviteId) && isVerified() &&
+        isValidRoomInvite(incoming()) &&
+        incoming().id == inviteId &&
+        incoming().inviter_id == request.auth.uid &&
+        incoming().status == 'pending' &&
+        incoming().created_at == request.time &&
+        canAccessRoom(incoming().room_id);
+      allow update: if isValidId(inviteId) && isVerified() &&
+        isValidRoomInvite(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().room_id == existing().room_id &&
+        incoming().inviter_id == existing().inviter_id &&
+        incoming().invitee_id == existing().invitee_id &&
+        incoming().created_at == existing().created_at &&
+        existing().status == 'pending' &&
+        (isAdmin() || (existing().invitee_id == request.auth.uid &&
+          incoming().status in ['accepted', 'declined'] &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status'])));
+      allow delete: if isValidId(inviteId) && isVerified() &&
+        (existing().inviter_id == request.auth.uid || existing().invitee_id == request.auth.uid || isAdmin());
+    }
+
+    // --- Room Read Receipts ---
+    match /room_reads/{readId} {
+      allow get: if isValidId(readId) && isVerified() && existing().user_id == request.auth.uid;
+      allow list: if isVerified() && resource.data.user_id == request.auth.uid;
+      allow create: if isValidId(readId) && isVerified() &&
+        isValidRoomRead(incoming()) &&
+        incoming().id == readId &&
+        incoming().user_id == request.auth.uid;
+      allow update: if isValidId(readId) && isVerified() &&
+        isValidRoomRead(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().user_id == existing().user_id &&
+        incoming().room_id == existing().room_id &&
+        existing().user_id == request.auth.uid &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['last_read_at']);
+      allow delete: if isValidId(readId) && isVerified() && existing().user_id == request.auth.uid;
+    }
+
+    // --- Voice Presence (cross-URL live voice channels & DM calls) ---
+    match /voice_presence/{channelId}/participants/{userId} {
+      allow get: if isValidId(channelId) && isValidId(userId) && isVerified();
+      allow list: if isValidId(channelId) && isVerified();
+      allow create: if isValidId(channelId) && isValidId(userId) && isOwnerUid(userId) &&
+        isValidVoicePresence(incoming()) &&
+        incoming().user_id == userId &&
+        incoming().channel_id == channelId &&
+        incoming().updated_at == request.time;
+      allow update: if isValidId(channelId) && isValidId(userId) && isOwnerUid(userId) &&
+        isValidVoicePresence(incoming()) &&
+        incoming().user_id == existing().user_id &&
+        incoming().channel_id == existing().channel_id &&
+        incoming().updated_at == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'username', 'avatar_url', 'muted', 'cameraEnabled', 'screenSharing', 'updated_at'
+        ]);
+      allow delete: if isValidId(channelId) && isValidId(userId) && (isOwnerUid(userId) || isAdmin());
+    }
+
+    // --- WebRTC Voice Signaling (scoped to sender & recipient) ---
+    match /voice_signals/{channelId}/messages/{signalId} {
+      allow get: if isValidId(channelId) && isValidId(signalId) && isVerified() &&
+        (existing().from == request.auth.uid || existing().to == request.auth.uid);
+      allow list: if isValidId(channelId) && isVerified() &&
+        (resource.data.to == request.auth.uid || resource.data.from == request.auth.uid);
+      allow create: if isValidId(channelId) && isValidId(signalId) && isVerified() &&
+        isValidVoiceSignal(incoming()) &&
+        incoming().id == signalId &&
+        incoming().channel_id == channelId &&
+        incoming().from == request.auth.uid &&
+        incoming().created_at == request.time;
+      allow update: if false;
+      allow delete: if isValidId(channelId) && isValidId(signalId) && isVerified() &&
+        (existing().from == request.auth.uid || existing().to == request.auth.uid || isAdmin());
+    }
+
+    // --- DM Call Ringing ---
+    match /call_rings/{ringId} {
+      allow get: if isValidId(ringId) && isVerified() &&
+        (existing().from == request.auth.uid || existing().to == request.auth.uid);
+      allow list: if isVerified() &&
+        (resource.data.to == request.auth.uid || resource.data.from == request.auth.uid);
+      allow create: if isValidId(ringId) && isVerified() &&
+        isValidCallRing(incoming()) &&
+        incoming().id == ringId &&
+        incoming().from == request.auth.uid &&
+        incoming().created_at == request.time;
+      allow update: if false;
+      allow delete: if isValidId(ringId) && isVerified() &&
+        (existing().from == request.auth.uid || existing().to == request.auth.uid || isAdmin());
+    }
+
+    // --- Admin Abuse Events & Broadcasts (owner-only writes) ---
+    match /admin_abuse_events/{eventId} {
+      allow get: if isValidId(eventId) && isVerified();
+      allow list: if isVerified();
+      allow create: if isValidId(eventId) && isAdmin() &&
+        isValidAdminAbuseEvent(incoming()) &&
+        incoming().id == eventId &&
+        incoming().created_by == request.auth.uid &&
+        incoming().created_at == request.time;
+      allow update: if isValidId(eventId) && isAdmin() &&
+        isValidAdminAbuseEvent(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().created_by == existing().created_by &&
+        incoming().created_at == existing().created_at &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['cancelled_at', 'title', 'starts_at', 'ends_at']);
+      allow delete: if isValidId(eventId) && isAdmin();
+    }
+
+    match /admin_abuse_broadcasts/{broadcastId} {
+      allow get: if isValidId(broadcastId) && isVerified();
+      allow list: if isVerified();
+      allow create: if isValidId(broadcastId) && isAdmin() &&
+        isValidAdminAbuseBroadcast(incoming()) &&
+        incoming().id == broadcastId &&
+        incoming().created_by == request.auth.uid &&
+        incoming().created_at == request.time;
+      allow update: if isValidId(broadcastId) && isAdmin() &&
+        isValidAdminAbuseBroadcast(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().created_by == existing().created_by &&
+        incoming().created_at == existing().created_at &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['cleared_at']);
+      allow delete: if isValidId(broadcastId) && isAdmin();
+    }
+
+    // --- Dope Gifts (immutable ledger) ---
+    match /dope_gifts/{giftId} {
+      allow get: if isValidId(giftId) && isVerified() &&
+        (existing().sender_id == request.auth.uid || existing().recipient_id == request.auth.uid || isAdmin());
+      allow list: if isVerified() &&
+        (resource.data.sender_id == request.auth.uid || resource.data.recipient_id == request.auth.uid || isAdmin());
+      allow create: if isValidId(giftId) && isVerified() &&
+        isValidDopeGift(incoming()) &&
+        incoming().id == giftId &&
+        incoming().sender_id == request.auth.uid &&
+        incoming().created_at == request.time;
+      allow update: if false;
+      allow delete: if isValidId(giftId) && isAdmin();
+    }
+  }
+}

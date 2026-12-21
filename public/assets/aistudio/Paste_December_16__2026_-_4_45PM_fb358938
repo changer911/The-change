@@ -1,0 +1,3436 @@
+<!DOCTYPE html>
+<html lang="en"><head><script data-bard-client-injected="true">
+  document.addEventListener('input', (event) => {
+    if (event.target && (event.target.isContentEditable || event.target.hasAttribute('contenteditable'))) {
+      const clonedDoc = document.cloneNode(true);
+      const injectedScripts = clonedDoc.querySelectorAll('[data-bard-client-injected="true"]');
+      injectedScripts.forEach(el => el.remove());
+      window.parent.postMessage({
+        type: 'inlineEdit',
+        html: '<!DOCTYPE html>\n' + clonedDoc.documentElement.outerHTML
+      }, '*');
+    }
+  });
+</script><script data-bard-client-injected="true">(function(){'use strict';window.addEventListener("message",a=>{a.data&&a.data.type==="SUPPLEMENTAL_DATA_UPDATE"&&window.dispatchEvent(new CustomEvent("supplementaldataupdate",{detail:a.data.data}))});}).call(this);
+</script><script data-bard-client-injected="true">(function() {
+  const SCROLL_KEYS = new Set([
+    'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
+    ' ', 'Spacebar', 'PageUp', 'PageDown', 'Home', 'End',
+  ]);
+  const HORIZONTAL_KEYS = new Set(['ArrowLeft', 'ArrowRight']);
+
+  function isTextEntryTarget(target) {
+    if (!target) return false;
+    const tagName = target.tagName;
+    return tagName === 'INPUT' || tagName === 'TEXTAREA' ||
+        tagName === 'SELECT' || target.isContentEditable === true;
+  }
+
+  // An element absorbs the key only if it both overflows on the axis being
+  // scrolled and is configured to scroll on that axis. The cheap dimension
+  // test runs first because getComputedStyle forces a style recalc, and this
+  // runs on every keypress. Each axis is read from its own longhand: the
+  // 'overflow' shorthand serializes as two values when the axes differ, which
+  // is the common 'overflow-x: hidden; overflow-y: auto' pane.
+  function canScroll(node, horizontal) {
+    const overflows = horizontal ? node.scrollWidth > node.clientWidth
+                                 : node.scrollHeight > node.clientHeight;
+    if (!overflows) return false;
+    const style = window.getComputedStyle(node);
+    const overflow = horizontal ? style.overflowX : style.overflowY;
+    return overflow === 'auto' || overflow === 'scroll';
+  }
+
+  // Walks up from the event target so nested scrollers keep their behavior.
+  // <body> is included because pages that pin the root height make it the
+  // scroll container.
+  function hasScrollableAncestor(target, horizontal) {
+    let node = target;
+    while (node && node !== document.documentElement) {
+      if (canScroll(node, horizontal)) return true;
+      node = node.parentElement;
+    }
+    return false;
+  }
+
+  function rootCanScroll(horizontal) {
+    const scroller = document.scrollingElement || document.documentElement;
+    if (!scroller) return false;
+    // Tolerate a pixel of rounding so subpixel layouts do not look scrollable.
+    return horizontal ? scroller.scrollWidth > window.innerWidth + 1
+                      : scroller.scrollHeight > window.innerHeight + 1;
+  }
+
+  window.addEventListener('keydown', function(event) {
+    if (!SCROLL_KEYS.has(event.key)) return;
+    if (event.defaultPrevented) return;
+    // Alt and Meta turn arrows into browser history navigation, and Ctrl is
+    // reserved for shortcuts, so none of them are scroll intent.
+    if (event.altKey || event.metaKey || event.ctrlKey) return;
+
+    const target = event.target;
+    if (isTextEntryTarget(target)) return;
+
+    // Anything that can still absorb the scroll gets to keep it.
+    const horizontal = HORIZONTAL_KEYS.has(event.key);
+    if (rootCanScroll(horizontal)) return;
+    if (hasScrollableAncestor(target, horizontal)) return;
+
+    event.preventDefault();
+  }, {capture: true, passive: false});
+})();</script><script data-bard-client-injected="true">
+let realOriginalGetUserMedia = null;
+if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+  realOriginalGetUserMedia = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+}
+
+(function() {
+  if (navigator.mediaDevices && navigator.mediaDevices.__proto__) {
+    try {
+      Object.defineProperty(navigator.mediaDevices.__proto__, 'getUserMedia', {
+        get: function() {
+          return undefined; // Or throw an error
+        },
+        configurable: false
+      });
+    } catch (error) {
+      console.error("Error defining prototype getter:", error);
+    }
+  }
+})();
+
+(function() {
+  const pendingMediaResolvers = {};
+  let nextMediaPromiseId = 0;
+
+  function requestMediaPermissions(constraints) {
+    const mediaPromiseId = nextMediaPromiseId++;
+    const promise = new Promise((resolve, reject) => {
+      pendingMediaResolvers[mediaPromiseId] = (granted) => {
+        delete pendingMediaResolvers[mediaPromiseId];
+        resolve(granted);
+      };
+    });
+
+    window.parent.postMessage({
+      type: 'requestMediaPermission',
+      constraints: constraints,
+      promiseId: mediaPromiseId,
+    }, '*');
+
+    return promise;
+  }
+
+  let originalGetUserMedia = realOriginalGetUserMedia;
+
+  function interceptGetUserMedia() {
+    if (navigator.mediaDevices) {
+      Object.defineProperty(navigator.mediaDevices, 'getUserMedia', {
+        value: function(constraints) {
+          return requestMediaPermissions(constraints).then((granted) => {
+            if (granted) {
+              if (originalGetUserMedia) {
+                return originalGetUserMedia(constraints);
+              } else {
+                throw new Error("Original getUserMedia not available.");
+              }
+            } else {
+              throw new DOMException('Permission denied', 'NotAllowedError');
+            }
+          });
+        },
+        writable: false,
+        configurable: false
+      });
+    }
+  }
+
+  interceptGetUserMedia();
+
+  const observer = new MutationObserver(function(mutationsList, observer) {
+    for (const mutation of mutationsList) {
+      if (mutation.type === 'reconfigured' && mutation.name === 'getUserMedia' && mutation.object === navigator.mediaDevices) {
+        interceptGetUserMedia();
+      } else if (mutation.type === 'attributes' && mutation.attributeName === 'getUserMedia' && mutation.target === navigator.mediaDevices) {
+        interceptGetUserMedia();
+      } else if (mutation.type === 'childList' && mutation.addedNodes) {
+        mutation.addedNodes.forEach(node => {
+          if (node === navigator.mediaDevices) {
+            interceptGetUserMedia();
+          }
+        });
+      }
+    }
+  });
+
+  function interceptSpeechRecognition() {
+    if (!window.SpeechRecognition && !window.webkitSpeechRecognition) {
+      return;
+    }
+
+    const OriginalSpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+    const SpeechRecognitionWrapper = function(...args) {
+      const recognizer = new OriginalSpeechRecognition(...args);
+      const originalStart = recognizer.start.bind(recognizer);
+
+      recognizer.start = function() {
+        requestMediaPermissions({ audio: true }).then(granted => {
+          if (granted) {
+            originalStart();
+          } else {
+            const errorEvent = new SpeechRecognitionErrorEvent('error');
+            errorEvent.error = 'not-allowed'; // This is the standard error for permission denial.
+            recognizer.dispatchEvent(errorEvent);
+          }
+        });
+      };
+
+      return recognizer;
+    };
+
+    SpeechRecognitionWrapper.prototype = OriginalSpeechRecognition.prototype;
+    SpeechRecognitionWrapper.prototype.constructor = SpeechRecognitionWrapper;
+
+    if (window.SpeechRecognition) {
+      window.SpeechRecognition = SpeechRecognitionWrapper;
+    }
+    if (window.webkitSpeechRecognition) {
+      window.webkitSpeechRecognition = SpeechRecognitionWrapper;
+    }
+  }
+
+  interceptSpeechRecognition();
+
+  window.addEventListener('message', function(event) {
+    if (event.data) {
+      if (event.data.type === 'resolveMediaPermission') {
+        const { promiseId, granted } = event.data;
+        if (pendingMediaResolvers[promiseId]) {
+          pendingMediaResolvers[promiseId](granted);
+        }
+      }
+    }
+  });
+
+})();</script><script ws-interception-config="{&quot;parentOrigin&quot;:&quot;https://gemini.google.com&quot;,&quot;proxiedDomains&quot;:[]}" data-bard-client-injected="true">(function(){'use strict';var u=typeof Object.defineProperties=="function"?Object.defineProperty:function(b,d,e){if(b==Array.prototype||b==Object.prototype)return b;b[d]=e.value;return b};function v(b){b=["object"==typeof globalThis&&globalThis,b,"object"==typeof window&&window,"object"==typeof self&&self,"object"==typeof global&&global];for(var d=0;d<b.length;++d){var e=b[d];if(e&&e.Math==Math)return e}throw Error("Cannot find global object");}var w=v(this);
+function y(b,d){if(d)a:{var e=w;b=b.split(".");for(var h=0;h<b.length-1;h++){var k=b[h];if(!(k in e))break a;e=e[k]}b=b[b.length-1];h=e[b];d=d(h);d!=h&&d!=null&&u(e,b,{configurable:!0,writable:!0,value:d})}}function z(b){function d(h){return b.next(h)}function e(h){return b.throw(h)}return new Promise(function(h,k){function m(n){n.done?h(n.value):Promise.resolve(n.value).then(d,e).then(m,k)}m(b.next())})}y("globalThis",function(b){return b||w});/*
+
+ Copyright The Closure Library Authors.
+ SPDX-License-Identifier: Apache-2.0
+*/
+function A(b,d){function e(){}e.prototype=d.prototype;b.i=d.prototype;b.prototype=new e;b.prototype.constructor=b;b.h=function(h,k,m){for(var n=Array(arguments.length-2),p=2;p<arguments.length;p++)n[p-2]=arguments[p];return d.prototype[k].apply(h,n)}};function B(b,d,e="*"){function h(a){if(typeof a==="string")return F.encode(a).buffer;if(a instanceof ArrayBuffer)return a.slice(0);if(ArrayBuffer.isView(a))return a.buffer.slice(a.byteOffset,a.byteOffset+a.byteLength);throw Error("Invalid data type");}function k(a){a=h(a);var f={type:"send",data:new Uint8Array(a)},g;(g=r)==null||g.postMessage(f,[a])}function m(){if(!r)throw Error("Data port not captured yet.");r.onmessage=a=>{if(a.data.type==="message"){a=new MessageEvent("message",{data:G.decode(a.data.data)});
+let f;(f=c.onmessage)==null||f.call(c,a);c.dispatchEvent(a)}}}function n(){if(!t)throw Error("Control port not captured yet.");t.onmessage=a=>{switch(a.data.type){case "open":l=1;var f=new Event("open"),g;(g=c.onopen)==null||g.call(c,f);c.dispatchEvent(f);q.forEach(H=>{k(H)});q=[];break;case "close":g=a.data;l=3;g=new CloseEvent("close",{code:g.code,reason:g.reason,wasClean:g.wasClean});(f=c.onclose)==null||f.call(c,g);c.dispatchEvent(g);break;case "error":l=3;f=new Event("error");let x;(x=c.onerror)==
+null||x.call(c,f);c.dispatchEvent(f)}}}function p(a){return z(function*(){var f=new MessageChannel;t=f.port1;var g=new MessageChannel;r=g.port1;n();m();window.parent.postMessage({type:"websocket_open",portOrdering:["control","data"],url:b,protocols:a||[],connectionId:I},e,[f.port2,g.port2])}())}var c=Reflect.construct(EventTarget,[],new.target);c.CONNECTING=0;c.OPEN=1;c.CLOSING=2;c.CLOSED=3;c.url=b;c.binaryType="arraybuffer";c.protocol="";c.extensions="";var l=0,t=null,r=null,q=[],F=new TextEncoder,
+G=new TextDecoder;c.onopen=null;c.onmessage=null;c.onclose=null;c.onerror=null;Object.defineProperty(c,"readyState",{get:()=>l,enumerable:!0,configurable:!0});Object.defineProperty(c,"bufferedAmount",{get:()=>{var a=0;q.forEach(f=>{a+=typeof f==="string"?f.length:f.byteLength});return a},enumerable:!0,configurable:!0});var I=function(){var a;return((a=globalThis.crypto)==null?0:a.randomUUID)?globalThis.crypto.randomUUID():"xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g,f=>{var g=Math.random()*
+16|0;return(f==="x"?g:g&3|8).toString(16)})}();c.send=a=>{if(l===1)a instanceof Blob?a.arrayBuffer().then(f=>{k(f)}):k(a);else if(l===0)if(typeof a==="string")q.push(a);else if(a instanceof ArrayBuffer||ArrayBuffer.isView(a))q.push(h(a));else throw Error("Sending Blob is not supported before the connection is open.");else console.debug("WebSocket send called in CLOSING or CLOSED state; ignored.")};c.close=(a=1E3,f="")=>{if(l!==2&&l!==3){l=2;a={type:"close",code:a,reason:f,wasClean:a===1E3};var g;
+(g=t)==null||g.postMessage(a)}};Promise.resolve().then(()=>p(d));return c}A(B,EventTarget);var C=document.currentScript,D=C==null?void 0:C.getAttribute("ws-interception-config");if(!D)throw Error("WebSocket Interceptor: Missing ws-interception-config attribute in the script tag.");var E=JSON.parse(D);if(!E.parentOrigin||typeof E.parentOrigin!=="string")throw Error("WebSocket Interceptor: Invalid parentOrigin in ws-interception-config");
+(function(b){var d=Object.getOwnPropertyDescriptor(window,"WebSocket");if(!d||d.writable||d.configurable)d=Object.assign(function(e,h){try{let k=(new URL(e)).hostname;if(b.proxiedDomains.some(m=>k===m||k.endsWith(`.${m}`)))return new B(e,h,b.parentOrigin)}catch(k){throw window.parent.postMessage({type:"websocket_blocked",url:e,reason:"blocked_invalid_url"},b.parentOrigin),new DOMException(`WebSocket connection to '${e}' is not allowed in Canvas.`,"SecurityError");}window.parent.postMessage({type:"websocket_blocked",
+url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMException(`WebSocket connection to '${e}' is not allowed in Canvas.`,"SecurityError");},{CONNECTING:0,OPEN:1,CLOSING:2,CLOSED:3}),Object.defineProperty(window,"WebSocket",{value:d,writable:!1,configurable:!1})})({proxiedDomains:E.proxiedDomains||[],parentOrigin:E.parentOrigin});}).call(this);
+</script><script data-bard-client-injected="true">((function(modelInformation) {
+  const originalFetch = window.fetch;
+  // TODO: b/421908508 - Move these out of the script and match all generative AI model calls.
+  let googleLlmBaseApiUrls = [
+    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.textModelName + ':streamGenerateContent',
+    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.textModelName + ':generateContent',
+    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.imageModelName + ':predict',
+    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.imageModelName + ':predictLongRunning',
+    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.imageEditModelName + ':generateContent',
+    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.imageTransformModelName + ':generateContent',
+    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.videoModelName + ':predict',
+    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.videoModelName + ':predictLongRunning',
+    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.ttsModelName + ':generateContent',
+  ];
+  modelInformation.deprecatedTextModelNames.forEach((modelName) => {
+    googleLlmBaseApiUrls.push(
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':streamGenerateContent',
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':generateContent',
+    );
+  });
+  modelInformation.deprecatedImageModelNames.forEach((modelName) => {
+    googleLlmBaseApiUrls.push(
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':predict',
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':predictLongRunning',
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':generateContent',
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':streamGenerateContent',
+    );
+  });
+  modelInformation.deprecatedGenerateImageModelNames.forEach((modelName) => {
+    googleLlmBaseApiUrls.push(
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':generateContent',
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':streamGenerateContent',
+    );
+  });
+  modelInformation.deprecatedImageTransformModelNames.forEach((modelName) => {
+    googleLlmBaseApiUrls.push(
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':generateContent',
+      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':streamGenerateContent',
+    );
+  });
+
+  const pendingFetchResolvers = {};
+  let nextPromiseId = 0;
+
+  function handleStringInput(input, optionsArgument) {
+    const actualUrl = input;
+    const fetchCallArgs = [actualUrl, optionsArgument];
+    const effectiveOptions = optionsArgument || {};
+    const bodyForApiKeyCheck = effectiveOptions.body;
+    const bodyForPostMessage = effectiveOptions.body;
+    return { actualUrl, fetchCallArgs, effectiveOptions, bodyForApiKeyCheck, bodyForPostMessage };
+  }
+
+  function handleRequestInput(input, optionsArgument) {
+    const actualUrl = input.url;
+    const fetchCallArgs = [input, optionsArgument];
+    const effectiveOptions = { method: input.method, headers: new Headers(input.headers) };
+    let bodyForApiKeyCheck;
+    let bodyForPostMessage;
+
+    if (optionsArgument) {
+      if (optionsArgument.method) effectiveOptions.method = optionsArgument.method;
+      if (optionsArgument.headers) effectiveOptions.headers = new Headers(optionsArgument.headers);
+      if ('body' in optionsArgument) {
+        bodyForApiKeyCheck = optionsArgument.body;
+        bodyForPostMessage = optionsArgument.body;
+      } else {
+        bodyForApiKeyCheck = undefined;
+        bodyForPostMessage = input.body;
+      }
+    } else {
+      bodyForApiKeyCheck = undefined;
+      bodyForPostMessage = input.body;
+    }
+    return { actualUrl, fetchCallArgs, effectiveOptions, bodyForApiKeyCheck, bodyForPostMessage };
+  }
+
+  window.fetch = function(input, optionsArgument) {
+    let actualUrl;
+    let fetchCallArgs;
+    let effectiveOptions = {};
+    let bodyForApiKeyCheck;
+    let bodyForPostMessage;
+
+    if (typeof input === 'string') {
+      ({actualUrl, fetchCallArgs, effectiveOptions, bodyForApiKeyCheck, bodyForPostMessage} = handleStringInput(input, optionsArgument));
+    } else if (input instanceof Request) {
+      ({actualUrl, fetchCallArgs, effectiveOptions, bodyForApiKeyCheck, bodyForPostMessage} = handleRequestInput(input, optionsArgument));
+    } else {
+      return originalFetch.apply(window, [input, optionsArgument]);
+    }
+
+    effectiveOptions.method = effectiveOptions.method || 'GET';
+    if (!effectiveOptions.headers) {
+      effectiveOptions.headers = new Headers();
+    }
+
+
+    if (typeof actualUrl === 'string' && googleLlmBaseApiUrls.some((url) => actualUrl.startsWith(url))) {
+      let apiKeyIsNull = true;
+
+      const regex = new RegExp("models/([^:]+)");
+      const modelNameMatch = actualUrl.match(regex);
+      const modelName = modelNameMatch ? modelNameMatch[1] : 'unspecified';
+
+
+      try {
+        const urlObject = new URL(actualUrl);  // Use URL object for robust parsing
+        const apiKeyParam = urlObject.searchParams.get('key');
+        if (apiKeyParam) {
+          apiKeyIsNull = false;
+        }
+      } catch (e) {
+        // Continue checks even if URL parsing fails
+      }
+
+      if (apiKeyIsNull && effectiveOptions.headers) {
+        const h = new Headers(effectiveOptions.headers);
+        const apiKeyHeaderValue = h.get('X-API-Key') || h.get('x-api-key');
+        if (apiKeyHeaderValue) {
+          apiKeyIsNull = false;
+          return originalFetch.apply(window, fetchCallArgs);
+        }
+      }
+
+      if (apiKeyIsNull && effectiveOptions.method && ['POST', 'PUT', 'PATCH'].includes(effectiveOptions.method.toUpperCase()) && typeof bodyForApiKeyCheck === 'string') {
+        try {
+          const bodyData = JSON.parse(bodyForApiKeyCheck);
+          if (bodyData && bodyData.apiKey) {
+            apiKeyIsNull = false;
+            return originalFetch.apply(window, fetchCallArgs);
+          }
+        } catch (e) {
+          // Ignore JSON parsing errors
+        }
+      }
+
+      if(apiKeyIsNull) {
+        const promiseId = nextPromiseId++;
+        const promise = new Promise((resolve) => {
+          pendingFetchResolvers[promiseId] = (resolvedResponse) => {
+            delete pendingFetchResolvers[promiseId];
+            resolve(resolvedResponse);
+          };
+        });
+
+        let serializedBodyForPostMessage;
+        if (typeof bodyForPostMessage === 'string' || bodyForPostMessage == null) {
+            serializedBodyForPostMessage = bodyForPostMessage;
+        } else if (bodyForPostMessage instanceof ReadableStream) {
+            serializedBodyForPostMessage = null;
+        } else {
+            try {
+                serializedBodyForPostMessage = JSON.stringify(bodyForPostMessage);
+            } catch (e) {
+                serializedBodyForPostMessage = null;
+            }
+        }
+
+        const messageOptions = {
+            method: effectiveOptions.method,
+            headers: Object.fromEntries(new Headers(effectiveOptions.headers).entries()),
+            body: serializedBodyForPostMessage
+        };
+
+        window.parent.postMessage({
+          type: 'requestFetch',
+          url: actualUrl,
+          modelName: modelName,
+          options: messageOptions,
+          promiseId: promiseId,
+        }, '*');
+
+        return promise;
+      }
+      return originalFetch.apply(window, fetchCallArgs);
+    }
+    return originalFetch.apply(window, fetchCallArgs);
+  };
+
+  window.addEventListener('message', function(event) {
+    if (event.data && event.data.type === 'resolveFetch') {
+      const { promiseId, response } = event.data;
+      if (pendingFetchResolvers[promiseId]) {
+        try {
+          const reconstructedResponse = new Response(response.body, {
+            status: response.status,
+            statusText: response.statusText,
+            headers: new Headers(response.headers),
+          });
+          pendingFetchResolvers[promiseId](reconstructedResponse);
+        } catch (error) {
+          pendingFetchResolvers[promiseId](new Response(null, { status: 500, statusText: "Interceptor Response Reconstruction Error" }));
+        }
+      }
+    }
+  });
+
+}))({"textModelName":"gemini-3.5-flash-lite","imageModelName":"imagen-4.0-generate-001","imageEditModelName":"gemini-3.1-flash-image","imageTransformModelName":"gemini-3-pro-image","videoModelName":"veo-2.0-generate-001","ttsModelName":"gemini-2.5-flash-preview-tts","deprecatedTextModelNames":["gemini-2.0-flash","gemini-2.5-flash","gemini-2.5-flash-preview-04-17","gemini-2.5-flash-preview-05-20","gemini-2.5-flash-preview-09-2025","gemini-3-flash-preview","gemini-3.8-flash"],"deprecatedImageModelNames":["imagen-3.0-generate-001","imagen-3.0-generate-002"],"deprecatedGenerateImageModelNames":["gemini-2.5-flash-image-preview","gemini-2.5-flash-image","gemini-3.1-flash-image-preview"],"deprecatedImageTransformModelNames":["gemini-3-pro-image-preview-11-2025"]})</script><script data-bard-client-injected="true">(function() {
+  const OVERLAY_SELECTOR =
+    'dialog[open], [role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [role="combobox"]';
+
+  function isVisibleOverlay(element) {
+    if (element.closest('[hidden], [aria-hidden="true"], [inert]')) {
+      return false;
+    }
+    if (window.getComputedStyle(element).visibility === 'hidden') {
+      return false;
+    }
+    for (let cur = element; cur; cur = cur.parentElement) {
+      if (window.getComputedStyle(cur).display === 'none') {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  function hasOpenOverlay() {
+    const candidates = document.querySelectorAll(OVERLAY_SELECTOR);
+    for (let i = 0; i < candidates.length; i++) {
+      if (isVisibleOverlay(candidates[i])) {
+        return true;
+      }
+    }
+    try {
+      if (document.querySelector('[popover]:popover-open')) {
+        return true;
+      }
+    } catch (e) {
+      // Ignore engines that do not support :popover-open.
+    }
+    return false;
+  }
+
+  function isNonEmptySearchInput(target) {
+    return (
+      Boolean(target) &&
+      target.tagName === 'INPUT' &&
+      typeof target.type === 'string' &&
+      target.type.toLowerCase() === 'search' &&
+      typeof target.value === 'string' &&
+      target.value.length > 0
+    );
+  }
+
+  function shouldIgnoreEscape(event) {
+    return (
+      event.key !== 'Escape' ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.shiftKey ||
+      event.isComposing ||
+      event.repeat ||
+      event.keyCode === 229 ||
+      isNonEmptySearchInput(event.target)
+    );
+  }
+
+  let shouldIgnoreCaptureState = false;
+
+  window.addEventListener(
+    'keydown',
+    function(event) {
+      if (event.key === 'Escape') {
+        shouldIgnoreCaptureState =
+          hasOpenOverlay() || isNonEmptySearchInput(event.target);
+      }
+    },
+    {capture: true},
+  );
+
+  window.addEventListener('keydown', function(event) {
+    if (
+      shouldIgnoreEscape(event) ||
+      event.defaultPrevented ||
+      shouldIgnoreCaptureState
+    ) {
+      return;
+    }
+    const wasBlockedOnCapture = shouldIgnoreCaptureState;
+    queueMicrotask(function() {
+      if (event.defaultPrevented || wasBlockedOnCapture) {
+        return;
+      }
+      if (window.parent && window.parent !== window) {
+        window.parent.postMessage({'type': 'escapeKey'}, '*');
+      }
+    });
+  });
+})();</script><script data-bard-client-injected="true">(function() {
+  function normalizeSlug(str) {
+    try {
+      return str
+        .trim()
+        .toLowerCase()
+        .replace(/[^p{L}p{N}s_-]/gu, '')
+        .replace(/s+/g, '-');
+    } catch (e) {
+      return str
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9s_-]/g, '')
+        .replace(/s+/g, '-');
+    }
+  }
+
+  function findTargetElement(hash) {
+    if (!hash || hash === '#') {
+      return null;
+    }
+    const rawId = hash.startsWith('#') ? hash.slice(1) : hash;
+    let decodedId = rawId;
+    try {
+      decodedId = decodeURIComponent(rawId);
+    } catch (e) {
+      // Ignore URI malformed errors.
+    }
+
+    // 1. Direct ID match (raw and decoded).
+    let target = document.getElementById(rawId) || document.getElementById(decodedId);
+    if (target) {
+      return target;
+    }
+
+    // 2. Name attribute match (<a name="...">).
+    try {
+      if (typeof CSS !== 'undefined' && CSS.escape) {
+        target =
+          document.querySelector('[name="' + CSS.escape(rawId) + '"]') ||
+          document.querySelector('[name="' + CSS.escape(decodedId) + '"]');
+      } else {
+        const namedElements = document.getElementsByName(rawId);
+        if (namedElements && namedElements.length > 0) {
+          return namedElements[0];
+        }
+      }
+    } catch (e) {
+      // Ignore querySelector syntax errors.
+    }
+    if (target) {
+      return target;
+    }
+
+    // 3. Match heading text by slug (for Markdown TOCs where headings lack explicit IDs).
+    const targetSlug = normalizeSlug(decodedId);
+    if (targetSlug) {
+      for (const heading of document.querySelectorAll('h1, h2, h3, h4, h5, h6')) {
+        if (normalizeSlug(heading.textContent || '') === targetSlug) {
+          return heading;
+        }
+      }
+    }
+
+    return null;
+  }
+
+  document.addEventListener('click', function(event) {
+    const target = event.target;
+    const anchor = target && typeof target.closest === 'function' ? target.closest('a') : null;
+    if (!anchor) {
+      return;
+    }
+
+    const href = anchor.getAttribute('href');
+    if (
+      !href ||
+      href.trim().toLowerCase().startsWith('javascript:') ||
+      anchor.hasAttribute('download')
+    ) {
+      return;
+    }
+
+    // Check if the link is an in-page hash / anchor link.
+    if (href.startsWith('#')) {
+      event.preventDefault();
+      const targetElement = findTargetElement(href);
+      if (targetElement) {
+        targetElement.scrollIntoView({behavior: 'smooth', block: 'start'});
+      }
+      return;
+    }
+
+    // Check if the URL has the same origin/pathname but with a hash.
+    try {
+      const url = new URL(anchor.href, window.location.href);
+      if (
+        url.hash &&
+        url.origin === window.location.origin &&
+        url.pathname === window.location.pathname
+      ) {
+        event.preventDefault();
+        const targetElement = findTargetElement(url.hash);
+        if (targetElement) {
+          targetElement.scrollIntoView({behavior: 'smooth', block: 'start'});
+        }
+        return;
+      }
+    } catch (e) {
+      // Fall through if URL parsing fails.
+    }
+
+    // For all external or full navigation links, prevent iframe-level navigation
+    // (which breaks in AGSA WebView or sandboxed iframes) and ensure they open
+    // safely in a new tab/window.
+    if (anchor.target !== '_blank') {
+      event.preventDefault();
+      window.open(anchor.href, '_blank', 'noopener,noreferrer');
+    }
+  }, {capture: true});
+})();</script><script data-bard-client-injected="true">(function(){'use strict';function a(){window.parent.postMessage({type:"interaction"},"*")}window.addEventListener("click",a,{capture:!0,passive:!0});window.addEventListener("touchstart",a,{capture:!0,passive:!0});window.addEventListener("keydown",a,{capture:!0,passive:!0});}).call(this);
+</script><script data-bard-client-injected="true">(function() {
+  const originalConsoleLog = console.log;
+  const originalConsoleError = console.error;
+
+    /**
+   * Normalizes an error event or a promise rejection reason into a structured error object.
+   * @param {*} errorEventOrReason The error object or reason.
+   * @return {object} Structured error data { message, name, stack }.
+   */
+  function getErrorObject(errorEventOrReason) {
+    if (errorEventOrReason instanceof Error) {
+      return {
+        message: errorEventOrReason.message,
+        name: errorEventOrReason.name,
+        stack: errorEventOrReason.stack,
+      };
+    }
+    // Fallback for non-Error objects.
+    try {
+      return {
+        message: JSON.stringify(errorEventOrReason),
+        name: 'UnknownErrorType',
+        stack: null,
+      };
+    } catch (e) {
+      return {
+        message: String(errorEventOrReason),
+        name: 'UnknownErrorTypeNonStringifiable',
+        stack: null,
+      };
+    }
+  }
+
+  /**
+   * Converts an array of arguments (from log/error) into a single string.
+   * Handles Error objects specially to include their message and stack.
+   * @param {Array<*>} args - Arguments passed to console methods.
+   * @return {string} A string representation of the arguments.
+   */
+  function stringifyArgs(args) {
+    return args
+      .map((arg) => {
+        if (arg instanceof Error) {
+          const {message, stack} = arg;
+          return `Error: message{stack ? ('\nStack: ' + stack) : ''}`;
+        }
+        if (typeof arg === 'object' && arg !== null) {
+          try {
+            return JSON.stringify(arg);
+          } catch (error) {
+            return '[Circular Object]';
+          }
+        } else {
+          return String(arg);
+        }
+      })
+      .join(' ');
+  }
+
+  console.log = function(...args) {
+    const logString = stringifyArgs(args);
+    window.parent.postMessage({ type: 'log', message: logString }, '*');
+    originalConsoleLog.apply(console, args);
+  };
+
+  console.error = function(...args) {
+    let errorData;
+    if (args.length > 0 && args[0] instanceof Error) {
+      const err = args[0];
+      // If the first arg is an Error, capture its details.
+      errorData = {
+        type: 'error',
+        source: 'CONSOLE_ERROR',
+        ...getErrorObject(err),
+        rawArgsString: stringifyArgs(args.slice(1)),
+        timestamp: new Date().toISOString(),
+      };
+    } else {
+      // If not an Error object, treat all args as a general error message.
+      errorData = {
+        type: 'error',
+        source: 'CONSOLE_ERROR',
+        message: stringifyArgs(args),
+        name: 'ConsoleLoggedError',
+        stack: null,
+        timestamp: new Date().toISOString(),
+      };
+    }
+    window.parent.postMessage(errorData, '*');
+    originalConsoleError.apply(console, args);
+  };
+
+  // Listen for global unhandled synchronous errors.
+  window.addEventListener('error', function(event) {
+    const errorDetails = event.error ? getErrorObject(event.error) : {
+      message: event.message,
+      name: 'GlobalError',
+      stack: null,
+      filename: event.filename,
+      lineno: event.lineno,
+      colno: event.colno,
+    };
+
+    window.parent.postMessage({
+      type: 'error',
+      source: 'global',
+      ...errorDetails,
+      message: errorDetails.message || event.message,
+      timestamp: new Date().toISOString(),
+    }, '*');
+  });
+
+  // Listen for unhandled promise rejections (asynchronous errors).
+  window.addEventListener('unhandledrejection', function(event) {
+    const errorDetails = getErrorObject(event.reason);
+
+    window.parent.postMessage({
+      type: 'error',
+      source: 'unhandledrejection',
+      ...errorDetails,
+      message: errorDetails.message || 'Unhandled Promise Rejection',
+      timestamp: new Date().toISOString(),
+    }, '*');
+  });
+
+})();</script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Animated Profile Nameplates Showcase</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-deep: #060816;
+      --card-width: 420px;
+      --card-height: 84px;
+      --card-radius: 14px;
+      --font-main: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      min-height: 100vh;
+      background:
+        radial-gradient(ellipse 78% 68% at 50% 60%, rgba(25, 49, 158, 0.56) 0%, rgba(14, 24, 78, 0.48) 46%, rgba(6, 8, 22, 0.99) 88%),
+        linear-gradient(180deg, #050713 0%, #080d28 52%, #06091b 100%);
+      color: #f8fafc;
+      font-family: var(--font-main);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 32px 20px 44px;
+      overflow-x: hidden;
+      position: relative;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Ambient Cosmic Background Canvas */
+    #cosmic-bg {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .showcase-wrapper {
+      position: relative;
+      z-index: 2;
+      width: 100%;
+      max-width: 900px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 28px;
+    }
+
+    /* Sleek Floating Control Bar */
+    .control-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      background: rgba(12, 16, 40, 0.78);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(148, 163, 255, 0.16);
+      padding: 8px 12px;
+      border-radius: 14px;
+      box-shadow: 0 14px 36px rgba(2, 4, 16, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    }
+
+    .input-group {
+      display: flex;
+      align-items: center;
+      background: rgba(6, 9, 24, 0.75);
+      border: 1px solid rgba(148, 163, 255, 0.18);
+      border-radius: 9px;
+      padding: 0 10px;
+      height: 34px;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .input-group:focus-within {
+      border-color: rgba(139, 92, 246, 0.7);
+      box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.18);
+    }
+
+    .input-group svg {
+      width: 14px;
+      height: 14px;
+      color: #8b95c9;
+      margin-right: 7px;
+      flex-shrink: 0;
+    }
+
+    #custom-name-input {
+      background: transparent;
+      border: none;
+      outline: none;
+      color: #f1f5f9;
+      font-family: var(--font-main);
+      font-size: 13px;
+      font-weight: 500;
+      width: 165px;
+    }
+
+    #custom-name-input::placeholder {
+      color: #6470a3;
+    }
+
+    .btn-pill {
+      height: 34px;
+      padding: 0 11px;
+      border-radius: 9px;
+      border: 1px solid rgba(148, 163, 255, 0.16);
+      background: rgba(255, 255, 255, 0.04);
+      color: #cbd5e1;
+      font-family: var(--font-main);
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.18s ease;
+      user-select: none;
+    }
+
+    .btn-pill:hover {
+      background: rgba(255, 255, 255, 0.1);
+      color: #ffffff;
+      border-color: rgba(148, 163, 255, 0.32);
+    }
+
+    .btn-pill:active {
+      transform: scale(0.97);
+    }
+
+    .btn-copy {
+      background: linear-gradient(135deg, rgba(99, 102, 241, 0.28), rgba(168, 85, 247, 0.28));
+      border-color: rgba(167, 139, 250, 0.36);
+      color: #f8fafc;
+      font-weight: 600;
+    }
+
+    .btn-copy:hover {
+      background: linear-gradient(135deg, rgba(99, 102, 241, 0.45), rgba(168, 85, 247, 0.45));
+      border-color: rgba(196, 181, 253, 0.6);
+      box-shadow: 0 4px 14px rgba(139, 92, 246, 0.3);
+    }
+
+    .btn-copy.copied {
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.32), rgba(5, 150, 105, 0.32));
+      border-color: rgba(52, 211, 153, 0.65);
+      color: #a7f3d0;
+    }
+
+    .mode-switch {
+      display: inline-flex;
+      background: rgba(6, 9, 24, 0.78);
+      border: 1px solid rgba(148, 163, 255, 0.16);
+      border-radius: 9px;
+      padding: 3px;
+      height: 34px;
+    }
+
+    .mode-btn {
+      border: none;
+      background: transparent;
+      color: #8490c2;
+      font-family: var(--font-main);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 0 10px;
+      border-radius: 6.5px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+    }
+
+    .mode-btn.active {
+      background: linear-gradient(135deg, rgba(99, 102, 241, 0.38), rgba(168, 85, 247, 0.38));
+      color: #ffffff;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+    }
+
+    .status-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #38bdf8;
+      box-shadow: 0 0 8px #38bdf8;
+    }
+
+    /* =========================================================
+       BASE GRID, NAMEPLATE & DISCORD MEMBER LIST LAYOUT
+       ========================================================= */
+    #discord-wrapper {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      transition: all 0.25s ease;
+    }
+
+    body.discord-mode #discord-wrapper {
+      background: #111218;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 16px;
+      padding: 14px 10px;
+      max-width: 310px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.75);
+    }
+
+    .discord-category-header {
+      width: 100%;
+      justify-content: space-between;
+      align-items: center;
+      padding: 0 10px 8px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      color: #949ba4;
+    }
+
+    body.discord-mode .discord-category-header {
+      display: flex !important;
+    }
+
+    .nameplate-grid {
+      width: 100%;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, var(--card-width)));
+      justify-content: center;
+      gap: 18px 22px;
+    }
+
+    body.discord-mode .nameplate-grid {
+      grid-template-columns: 1fr;
+      gap: 6px;
+    }
+
+    @media (max-width: 880px) {
+      .nameplate-grid {
+        grid-template-columns: minmax(0, var(--card-width));
+      }
+    }
+
+    .nameplate {
+      position: relative;
+      width: 100%;
+      height: var(--card-height);
+      border-radius: var(--card-radius);
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      padding: 0 22px;
+      --mx: 75%;
+      --my: 50%;
+      box-shadow:
+        0 12px 30px rgba(2, 4, 16, 0.65),
+        inset 0 1px 0 rgba(255, 255, 255, 0.22),
+        inset 0 -1px 0 rgba(0, 0, 0, 0.45);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.24s ease, border-color 0.24s ease;
+      cursor: pointer;
+    }
+
+    /* Realistic glass rim & interactive mouse-tracking specular sheen */
+    .nameplate::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(
+        circle 160px at var(--mx) var(--my),
+        rgba(255, 255, 255, 0.13) 0%,
+        rgba(255, 255, 255, 0.03) 45%,
+        transparent 75%
+      );
+      opacity: 0;
+      transition: opacity 0.25s ease;
+      z-index: 5;
+      pointer-events: none;
+    }
+
+    .nameplate:hover::before {
+      opacity: 1;
+    }
+
+    /* Subtle atmospheric micro-grain & inner vignette for painterly depth */
+    .nameplate::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      box-shadow: inset 0 0 18px rgba(4, 6, 18, 0.42);
+      background-image: radial-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 0);
+      background-size: 3px 3px;
+      z-index: 4;
+      pointer-events: none;
+    }
+
+    .nameplate:hover {
+      transform: translateY(-2px);
+      box-shadow:
+        0 16px 38px rgba(2, 4, 16, 0.8),
+        inset 0 1px 0 rgba(255, 255, 255, 0.32),
+        inset 0 -1px 0 rgba(0, 0, 0, 0.5);
+      border-color: rgba(255, 255, 255, 0.28);
+    }
+
+    .readability-gradient {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(90deg, rgba(6, 8, 22, 0.72) 0%, rgba(6, 8, 22, 0.38) 44%, transparent 76%);
+      z-index: 2;
+      pointer-events: none;
+    }
+
+    .art-layer,
+    .fx-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+
+    .art-layer {
+      z-index: 1;
+    }
+
+    .fx-canvas {
+      z-index: 2;
+    }
+
+    /* Typography & Discord Member List Elements */
+    .member-text-stack {
+      position: relative;
+      z-index: 4;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      min-width: 0;
+    }
+
+    .plate-label {
+      font-size: 16.5px;
+      font-weight: 600;
+      color: #f8fafc;
+      letter-spacing: -0.01em;
+      text-shadow: 0 2px 10px rgba(0, 0, 0, 0.7);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .member-substatus {
+      display: none;
+      font-size: 11.5px;
+      font-weight: 500;
+      color: rgba(226, 232, 240, 0.78);
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.75);
+      margin-top: 1px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .discord-avatar-wrap {
+      display: none;
+      position: relative;
+      z-index: 4;
+      width: 34px;
+      height: 34px;
+      margin-right: 11px;
+      flex-shrink: 0;
+    }
+
+    .discord-avatar-circle {
+      width: 100%;
+      height: 100%;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 16px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+    }
+
+    .discord-status-badge {
+      position: absolute;
+      right: -1px;
+      bottom: -1px;
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      border: 2px solid #111218;
+    }
+
+    body.discord-mode .nameplate {
+      height: 54px;
+      padding: 0 12px;
+      border-radius: 10px;
+    }
+
+    body.discord-mode .discord-avatar-wrap {
+      display: flex;
+    }
+
+    body.discord-mode .plate-label {
+      font-size: 14px;
+    }
+
+    body.discord-mode .member-substatus {
+      display: block;
+    }
+
+    /* Pause CSS animations when "Animate on Hover" mode is active */
+    body.hover-mode .nameplate:not(:hover) * {
+      animation-play-state: paused !important;
+    }
+
+    /* =========================================================
+       1. CAT BEANS (Row 1, Left) — Realistic Tactile Clapping Paws
+       ========================================================= */
+    .plate-cat-beans {
+      background:
+        radial-gradient(circle at 82% 20%, rgba(192, 132, 252, 0.35) 0%, transparent 55%),
+        linear-gradient(90deg, #0d0b1a 0%, #241042 42%, #43186e 72%, #63229c 100%);
+    }
+
+    .cat-halftone {
+      position: absolute;
+      top: 0;
+      right: 0;
+      width: 220px;
+      height: 100%;
+      background-image: radial-gradient(rgba(233, 213, 255, 0.26) 2px, transparent 2.5px);
+      background-size: 9px 9px;
+      mask-image: linear-gradient(to left, rgba(0, 0, 0, 0.9) 25%, transparent 100%);
+      -webkit-mask-image: linear-gradient(to left, rgba(0, 0, 0, 0.9) 25%, transparent 100%);
+      z-index: 1;
+    }
+
+    .cat-clap-stage {
+      position: absolute;
+      right: 12px;
+      bottom: -8px;
+      width: 122px;
+      height: 90px;
+      z-index: 3;
+      pointer-events: none;
+      filter: drop-shadow(0 4px 10px rgba(10, 4, 24, 0.65));
+    }
+
+    body.discord-mode .cat-clap-stage {
+      width: 84px;
+      height: 62px;
+      right: 8px;
+      bottom: -6px;
+    }
+
+    .cat-paw-left {
+      position: absolute;
+      left: 5px;
+      bottom: 0;
+      width: 56px;
+      height: 86px;
+      transform-origin: 35% 100%;
+      animation: catClapLeft 2.1s cubic-bezier(0.25, 1, 0.35, 1) infinite;
+    }
+
+    .cat-paw-right {
+      position: absolute;
+      right: 5px;
+      bottom: 0;
+      width: 56px;
+      height: 86px;
+      transform-origin: 65% 100%;
+      animation: catClapRight 2.1s cubic-bezier(0.25, 1, 0.35, 1) infinite;
+    }
+
+    body.discord-mode .cat-paw-left,
+    body.discord-mode .cat-paw-right {
+      width: 38px;
+      height: 58px;
+    }
+
+    /* Soft contact shadow between paws that deepens at clap moments */
+    .cat-contact-shadow {
+      position: absolute;
+      left: 50%;
+      bottom: 14px;
+      width: 16px;
+      height: 48px;
+      transform: translateX(-50%);
+      background: radial-gradient(ellipse at center, rgba(35, 10, 45, 0.75) 0%, transparent 72%);
+      opacity: 0;
+      animation: clapContactShadow 2.1s ease-out infinite;
+    }
+
+    @keyframes clapContactShadow {
+      0%, 16%, 36%, 60%, 100% { opacity: 0; transform: translateX(-50%) scaleX(0.6); }
+      22%, 42% { opacity: 0.9; transform: translateX(-50%) scaleX(1.1); }
+    }
+
+    /* Rhythmic double-clap with natural squash & wrist recoil */
+    @keyframes catClapLeft {
+      0%, 100% {
+        transform: translate(11px, 2px) rotate(11deg) scale(1);
+      }
+      12% {
+        transform: translate(-4px, 1px) rotate(-15deg) scale(0.97, 1.03);
+      }
+      22% {
+        transform: translate(16px, -2px) rotate(19deg) scale(1.06, 0.95);
+      }
+      32% {
+        transform: translate(1px, 0px) rotate(-8deg) scale(0.99, 1.01);
+      }
+      42% {
+        transform: translate(16px, -2px) rotate(19deg) scale(1.06, 0.95);
+      }
+      56% {
+        transform: translate(8px, -1px) rotate(8deg) scale(1);
+      }
+      76% {
+        transform: translate(11px, 2px) rotate(11deg) scale(1);
+      }
+    }
+
+    @keyframes catClapRight {
+      0%, 100% {
+        transform: translate(-11px, 2px) rotate(-11deg) scale(1);
+      }
+      12% {
+        transform: translate(4px, 1px) rotate(15deg) scale(0.97, 1.03);
+      }
+      22% {
+        transform: translate(-16px, -2px) rotate(-19deg) scale(1.06, 0.95);
+      }
+      32% {
+        transform: translate(-1px, 0px) rotate(8deg) scale(0.99, 1.01);
+      }
+      42% {
+        transform: translate(-16px, -2px) rotate(-19deg) scale(1.06, 0.95);
+      }
+      56% {
+        transform: translate(-8px, -1px) rotate(-8deg) scale(1);
+      }
+      76% {
+        transform: translate(-11px, 2px) rotate(-11deg) scale(1);
+      }
+    }
+
+    .clap-impact-burst {
+      position: absolute;
+      left: 50%;
+      top: 10px;
+      width: 46px;
+      height: 34px;
+      transform: translateX(-50%);
+      opacity: 0;
+      animation: clapSparkBurst 2.1s ease-out infinite;
+    }
+
+    @keyframes clapSparkBurst {
+      0%, 19%, 39%, 100% {
+        opacity: 0;
+        transform: translateX(-50%) scale(0.55) translateY(4px);
+      }
+      22%, 42% {
+        opacity: 1;
+        transform: translateX(-50%) scale(1.08) translateY(-1px);
+      }
+      29%, 49% {
+        opacity: 0;
+        transform: translateX(-50%) scale(1.28) translateY(-7px);
+      }
+    }
+
+    /* =========================================================
+       2. CITYSCAPE (Row 1, Right) — Cyberpunk Skyline
+       ========================================================= */
+    .plate-cityscape {
+      background:
+        radial-gradient(circle at 82% 18%, rgba(217, 70, 239, 0.32) 0%, transparent 55%),
+        linear-gradient(90deg, #0b081a 0%, #1d0d3b 42%, #3b1369 74%, #5b1b94 100%);
+    }
+
+    .city-clouds {
+      position: absolute;
+      right: 10px;
+      top: 4px;
+      width: 280px;
+      height: 46px;
+      z-index: 1;
+      pointer-events: none;
+      animation: cityCloudDrift 16s ease-in-out infinite alternate;
+    }
+
+    @keyframes cityCloudDrift {
+      0% { transform: translateX(6px); }
+      100% { transform: translateX(-10px); }
+    }
+
+    /* =========================================================
+       3. SPRING PARADISE (Row 2, Left) — Sunlit Meadow
+       ========================================================= */
+    .plate-spring {
+      background:
+        radial-gradient(circle at 90% 10%, rgba(254, 249, 195, 0.48) 0%, rgba(253, 224, 71, 0.14) 32%, transparent 56%),
+        linear-gradient(90deg, #091522 0%, #163752 38%, #34739c 70%, #68b3db 100%);
+    }
+
+    .spring-cloud-1 {
+      animation: springCloudFloat 18s ease-in-out infinite alternate;
+    }
+
+    .spring-cloud-2 {
+      animation: springCloudFloat 24s ease-in-out infinite alternate-reverse;
+    }
+
+    @keyframes springCloudFloat {
+      0% { transform: translateX(-6px); }
+      100% { transform: translateX(8px); }
+    }
+
+    .spring-grass-sway,
+    .spring-blossom-sway {
+      transform-origin: 390px 84px;
+      animation: springBreezeSway 3.8s ease-in-out infinite alternate;
+    }
+
+    @keyframes springBreezeSway {
+      0% { transform: rotate(-1.2deg); }
+      100% { transform: rotate(1.4deg); }
+    }
+
+    /* =========================================================
+       4. KOI POND (Row 2, Right) — Tranquil Indigo Water
+       ========================================================= */
+    .plate-koi {
+      background:
+        radial-gradient(circle at 85% 52%, rgba(56, 189, 248, 0.24) 0%, transparent 56%),
+        linear-gradient(90deg, #071024 0%, #0d2142 44%, #13365e 75%, #194a78 100%);
+    }
+
+    /* =========================================================
+       5. TWILIGHT (Row 3, Left) — Deep Cobalt Starfield
+       ========================================================= */
+    .plate-twilight {
+      background:
+        radial-gradient(circle at 78% 48%, rgba(96, 165, 250, 0.34) 0%, transparent 58%),
+        linear-gradient(90deg, #060b1f 0%, #0c1d4d 44%, #163782 75%, #2254b8 100%);
+    }
+
+    .twilight-nebula {
+      position: absolute;
+      right: 14px;
+      top: -10px;
+      width: 240px;
+      height: 104px;
+      background: radial-gradient(ellipse at center, rgba(147, 197, 253, 0.22) 0%, rgba(59, 130, 246, 0.08) 48%, transparent 72%);
+      z-index: 1;
+      pointer-events: none;
+      animation: nebulaPulse 7s ease-in-out infinite alternate;
+    }
+
+    @keyframes nebulaPulse {
+      0% { opacity: 0.72; transform: scale(0.96); }
+      100% { opacity: 1; transform: scale(1.04); }
+    }
+
+    /* =========================================================
+       6. CHERRY BLOSSOMS (Row 3, Right) — Moonlit Sakura
+       ========================================================= */
+    .plate-sakura {
+      background:
+        radial-gradient(circle at 88% 72%, rgba(244, 114, 182, 0.26) 0%, transparent 54%),
+        linear-gradient(90deg, #100824 0%, #25114a 44%, #3d1b73 75%, #552599 100%);
+    }
+
+    .sakura-cluster-sway {
+      transform-origin: 420px 42px;
+      animation: sakuraBranchSway 4.4s ease-in-out infinite alternate;
+    }
+
+    @keyframes sakuraBranchSway {
+      0% { transform: rotate(-1.4deg); }
+      100% { transform: rotate(1.1deg); }
+    }
+
+    /* =========================================================
+       7. VENGEANCE (Row 4, Left) — Arcane Neon-Magenta Flames
+       ========================================================= */
+    .plate-vengeance {
+      background:
+        radial-gradient(circle at 84% 92%, rgba(244, 114, 208, 0.46) 0%, rgba(192, 38, 211, 0.22) 38%, transparent 64%),
+        linear-gradient(90deg, #0b0614 0%, #220b38 42%, #471369 73%, #701a9c 100%);
+    }
+
+    .vengeance-glow {
+      position: absolute;
+      right: 0;
+      bottom: 0;
+      width: 280px;
+      height: 54px;
+      background:
+        radial-gradient(ellipse 75% 85% at 74% 100%, rgba(255, 180, 245, 0.58) 0%, rgba(217, 70, 239, 0.28) 48%, transparent 80%);
+      z-index: 1;
+      pointer-events: none;
+      animation: vengeanceEmberPulse 1.6s ease-in-out infinite alternate;
+    }
+
+    @keyframes vengeanceEmberPulse {
+      0% { opacity: 0.78; transform: scaleY(0.94); }
+      100% { opacity: 1; transform: scaleY(1.06); }
+    }
+
+    /* =========================================================
+       8. ANGEL (Row 4, Right) — Iridescent Cloud & Downy Wings
+       ========================================================= */
+    .plate-angel {
+      background:
+        radial-gradient(circle at 86% 24%, rgba(251, 207, 232, 0.25) 0%, transparent 50%),
+        linear-gradient(90deg, #151024 0%, #2f1940 42%, #4a265c 72%, #6e3978 100%);
+    }
+
+    .angel-clouds {
+      position: absolute;
+      right: 0;
+      bottom: 0;
+      width: 260px;
+      height: 54px;
+      opacity: 0.72;
+      animation: angelCloudDrift 14s ease-in-out infinite alternate;
+      z-index: 1;
+    }
+
+    @keyframes angelCloudDrift {
+      0% { transform: translateX(6px); }
+      100% { transform: translateX(-8px); }
+    }
+
+    .angel-heart-float {
+      position: absolute;
+      right: 28px;
+      top: 13px;
+      width: 64px;
+      height: 46px;
+      z-index: 3;
+      filter: drop-shadow(0 4px 10px rgba(244, 114, 182, 0.35));
+      animation: angelBob 2.8s ease-in-out infinite;
+    }
+
+    body.discord-mode .angel-heart-float {
+      width: 44px;
+      height: 32px;
+      right: 16px;
+      top: 10px;
+    }
+
+    @keyframes angelBob {
+      0%, 100% { transform: translateY(0px) rotate(-2.5deg); }
+      50% { transform: translateY(-5px) rotate(2deg); }
+    }
+
+    .angel-wing-left {
+      transform-origin: 23px 20px;
+      animation: wingFlapLeft 0.75s ease-in-out infinite alternate;
+    }
+
+    .angel-wing-right {
+      transform-origin: 41px 20px;
+      animation: wingFlapRight 0.75s ease-in-out infinite alternate;
+    }
+
+    @keyframes wingFlapLeft {
+      0% { transform: rotate(-15deg) scaleX(1); }
+      100% { transform: rotate(22deg) scaleX(0.82); }
+    }
+
+    @keyframes wingFlapRight {
+      0% { transform: rotate(15deg) scaleX(1); }
+      100% { transform: rotate(-22deg) scaleX(0.82); }
+    }
+  </style>
+</head>
+<body>
+  <!-- Ambient cosmic floating plus signs, tiny glowing squares & Discord silhouettes -->
+  <canvas id="cosmic-bg"></canvas>
+
+  <main class="showcase-wrapper">
+    <!-- Sleek Unobtrusive Control Bar -->
+    <div class="control-bar" role="toolbar" aria-label="Nameplate preview controls">
+      <div class="input-group">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 20h9"></path>
+          <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+        </svg>
+        <input id="custom-name-input" type="text" maxlength="24" placeholder="Preview custom name..." aria-label="Preview custom name">
+      </div>
+
+      <button id="reset-names-btn" class="btn-pill" type="button" title="Restore original theme names">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
+          <path d="M3 3v5h5"></path>
+        </svg>
+        Reset
+      </button>
+
+      <!-- Animation Mode Toggle -->
+      <div class="mode-switch" role="group" aria-label="Animation mode">
+        <button id="mode-always" class="mode-btn active" type="button">
+          <span class="status-dot"></span>
+          Always Animated
+        </button>
+        <button id="mode-hover" class="mode-btn" type="button">
+          Animate on Hover
+        </button>
+      </div>
+
+      <!-- Preview Mode Toggle -->
+      <div class="mode-switch" role="group" aria-label="Preview layout mode">
+        <button id="view-grid" class="mode-btn active" type="button">
+          Showcase Grid
+        </button>
+        <button id="view-discord" class="mode-btn" type="button">
+          Discord Member List
+        </button>
+      </div>
+
+      <!-- Copy Full Source Code Button -->
+      <button id="copy-code-btn" class="btn-pill btn-copy" type="button" title="Copy complete HTML/CSS/JS code">
+        <svg id="copy-icon-default" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+        </svg>
+        <svg id="copy-icon-check" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="display: none;">
+          <polyline points="20 6 9 17 4 12"></polyline>
+        </svg>
+        <span id="copy-btn-text">Copy Code</span>
+      </button>
+    </div>
+
+    <!-- Optional Discord Sidebar Wrapper (active in Discord Member List mode) -->
+    <div id="discord-wrapper">
+      <div class="discord-category-header" id="discord-header" style="display: none;">
+        <span>ONLINE — 8</span>
+        <span>•••</span>
+      </div>
+
+      <!-- 2-Column x 4-Row Animated Nameplate Grid -->
+      <section class="nameplate-grid" id="nameplate-grid" aria-label="Animated Profile Nameplates">
+
+        <!-- =======================================================
+             1. ROW 1, LEFT: Cat Beans
+             ======================================================= -->
+        <article class="nameplate plate-cat-beans" data-default-name="Cat Beans">
+          <div class="readability-gradient"></div>
+
+          <div class="discord-avatar-wrap">
+            <div class="discord-avatar-circle" style="background: linear-gradient(135deg, #f59e0b, #d97706);">🐾</div>
+            <span class="discord-status-badge" style="background: #23a55a;"></span>
+          </div>
+
+          <div class="member-text-stack">
+            <span class="plate-label">Cat Beans</span>
+            <span class="member-substatus">Making biscuits ✨</span>
+          </div>
+
+          <div class="cat-halftone"></div>
+          <canvas class="fx-canvas" id="canvas-cat"></canvas>
+
+          <!-- Shared SVG Defs for Plush Shaded Tabby Paws & Glossy Jellybean Pads -->
+          <svg width="0" height="0" style="position:absolute;">
+            <defs>
+              <linearGradient id="catFurGrad" x1="16" y1="10" x2="60" y2="92" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#ffd5a4"></stop>
+                <stop offset="35%" stop-color="#f2a65a"></stop>
+                <stop offset="78%" stop-color="#d97b38"></stop>
+                <stop offset="100%" stop-color="#b55922"></stop>
+              </linearGradient>
+              <linearGradient id="catFurRim" x1="16" y1="20" x2="34" y2="60" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#fff1db" stop-opacity="0.78"></stop>
+                <stop offset="100%" stop-color="#ffd5a4" stop-opacity="0"></stop>
+              </linearGradient>
+              <linearGradient id="catFurShadow" x1="40" y1="20" x2="62" y2="88" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#8c3b14" stop-opacity="0"></stop>
+                <stop offset="100%" stop-color="#6e290b" stop-opacity="0.52"></stop>
+              </linearGradient>
+              <radialGradient id="beanPadGrad" cx="38%" cy="32%" r="68%">
+                <stop offset="0%" stop-color="#ffb3c6"></stop>
+                <stop offset="48%" stop-color="#f27a96"></stop>
+                <stop offset="88%" stop-color="#c94b6b"></stop>
+                <stop offset="100%" stop-color="#9e3350"></stop>
+              </radialGradient>
+              <g id="tabby-paw-art">
+                <!-- Soft Purple Rim Backlight Halo -->
+                <ellipse cx="38" cy="44" rx="26" ry="34" fill="#d8b4fe" opacity="0.24"></ellipse>
+                <!-- Plush Paw Silhouette with Subtle Fur Tufts -->
+                <path d="M17 94 L18.5 74 L16.8 70.5 L19 67 L19.6 52 L18 49 L20 45.5 L20.2 38 C20.2 31 23 26.5 27 25.5 C27 18.5 31.5 14.5 35.5 15 C38 12.5 43 12.5 45.5 15.8 C50 15 54.5 18.5 54.5 24.5 C59 26 62.5 31.5 61 39.5 L60.2 54 L62 57.5 L59.8 61 L58.8 75 L60.4 78.5 L58.2 82 L57 94 Z" fill="url(#catFurGrad)"></path>
+                <!-- Warm Sunlit Rim Highlight on Inner Edge -->
+                <path d="M20.2 38 C20.2 31 23 26.5 27 25.5 C27 18.5 31.5 14.5 35.5 15 C32 19 26 36 24 94 L17 94 Z" fill="url(#catFurRim)"></path>
+                <!-- Volumetric Fur Shadow on Outer Edge -->
+                <path d="M44 15 C50 15 54.5 18.5 54.5 24.5 C59 26 62.5 31.5 61 39.5 L57 94 L44 94 C47 64 47 38 44 15 Z" fill="url(#catFurShadow)"></path>
+                <!-- Blended Tabby Fur Stripes -->
+                <path d="M19.5 54 C26 52.5 31.5 54.8 34.5 57.5 C30 59.8 25 60.2 19 59.5 Z" fill="#a84919" opacity="0.82"></path>
+                <path d="M59.4 62 C51.5 60.5 45.5 62.8 42.5 65.5 C47 67.8 53 68.2 58.8 67.5 Z" fill="#a84919" opacity="0.82"></path>
+                <path d="M18.2 75 C26 73.5 32 75.8 35 78.5 C30 80.8 24 81.2 17.8 80.5 Z" fill="#a84919" opacity="0.82"></path>
+                <path d="M58 82 C50 80.5 44 82.8 41 85.5 C45.5 87.8 51.5 88.2 57.6 87.5 Z" fill="#a84919" opacity="0.82"></path>
+                <!-- Fine Fur Texture Strokes -->
+                <path d="M28 50 L27.5 56 M33 48 L32.8 54 M44 49 L44.4 55 M31 67 L30.6 73 M45 69 L45.5 75" stroke="#c46629" stroke-width="1.1" stroke-linecap="round" opacity="0.55"></path>
+                <!-- Soft Painterly Outline -->
+                <path d="M17 94 L18.5 74 L16.8 70.5 L19 67 L19.6 52 L18 49 L20 45.5 L20.2 38 C20.2 31 23 26.5 27 25.5 C27 18.5 31.5 14.5 35.5 15 C38 12.5 43 12.5 45.5 15.8 C50 15 54.5 18.5 54.5 24.5 C59 26 62.5 31.5 61 39.5 L60.2 54 L62 57.5 L59.8 61 L58.8 75 L60.4 78.5 L58.2 82 L57 94" stroke="#4a1d1f" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"></path>
+                <!-- Toe Crease Shadows -->
+                <path d="M27 25.5 C27.2 29 27.8 31.5 28.5 33" stroke="#6e291e" stroke-width="1.5" stroke-linecap="round"></path>
+                <path d="M35.8 15.5 C35.8 20 36 23.5 36.2 26" stroke="#6e291e" stroke-width="1.5" stroke-linecap="round"></path>
+                <path d="M45.5 16.2 C45.2 20.5 44.8 23.8 44.4 26" stroke="#6e291e" stroke-width="1.5" stroke-linecap="round"></path>
+                <path d="M54.2 24.8 C53.5 28.2 52.8 30.8 52.2 32.2" stroke="#6e291e" stroke-width="1.5" stroke-linecap="round"></path>
+                <!-- Ambient Occlusion Pockets Behind Toe Beans -->
+                <ellipse cx="25.2" cy="33.0" rx="3.4" ry="4.4" transform="rotate(-15 25.2 33.0)" fill="#8c3b19" opacity="0.45"></ellipse>
+                <ellipse cx="32.6" cy="25.8" rx="3.5" ry="4.6" transform="rotate(-5 32.6 25.8)" fill="#8c3b19" opacity="0.45"></ellipse>
+                <ellipse cx="41.4" cy="25.6" rx="3.5" ry="4.6" transform="rotate(6 41.4 25.6)" fill="#8c3b19" opacity="0.45"></ellipse>
+                <ellipse cx="49.2" cy="32.0" rx="3.4" ry="4.4" transform="rotate(16 49.2 32.0)" fill="#8c3b19" opacity="0.45"></ellipse>
+                <!-- 3D Plump Jellybean Toe Pads with Glossy Specular Highlights -->
+                <ellipse cx="25.2" cy="32.2" rx="3.1" ry="4.2" transform="rotate(-15 25.2 32.2)" fill="url(#beanPadGrad)"></ellipse>
+                <ellipse cx="24.3" cy="30.5" rx="1.15" ry="1.85" transform="rotate(-15 24.3 30.5)" fill="#ffe4ec" opacity="0.9"></ellipse>
+                <ellipse cx="32.6" cy="25.0" rx="3.2" ry="4.4" transform="rotate(-5 32.6 25.0)" fill="url(#beanPadGrad)"></ellipse>
+                <ellipse cx="31.7" cy="23.2" rx="1.15" ry="1.95" transform="rotate(-5 31.7 23.2)" fill="#ffe4ec" opacity="0.9"></ellipse>
+                <ellipse cx="41.4" cy="24.8" rx="3.2" ry="4.4" transform="rotate(6 41.4 24.8)" fill="url(#beanPadGrad)"></ellipse>
+                <ellipse cx="40.5" cy="23.0" rx="1.15" ry="1.95" transform="rotate(6 40.5 23.0)" fill="#ffe4ec" opacity="0.9"></ellipse>
+                <ellipse cx="49.2" cy="31.2" rx="3.1" ry="4.2" transform="rotate(16 49.2 31.2)" fill="url(#beanPadGrad)"></ellipse>
+                <ellipse cx="48.3" cy="29.5" rx="1.15" ry="1.85" transform="rotate(16 48.3 29.5)" fill="#ffe4ec" opacity="0.9"></ellipse>
+                <!-- Central Metacarpal Pad with Plump Shadow & Specular Sheen -->
+                <path d="M28.5 43.2 C28.5 38.0 33.4 35.0 38.0 35.0 C42.6 35.0 47.5 38.0 47.5 43.2 C47.5 46.8 44.0 48.4 41.0 47.7 C39.1 47.2 36.9 47.2 35.0 47.7 C32.0 48.4 28.5 46.8 28.5 43.2 Z" fill="#8c3b19" opacity="0.42"></path>
+                <path d="M28.8 42.2 C28.8 37.2 33.5 34.2 38.0 34.2 C42.5 34.2 47.2 37.2 47.2 42.2 C47.2 45.8 43.8 47.4 41.0 46.7 C39.1 46.2 36.9 46.2 35.0 46.7 C32.2 47.4 28.8 45.8 28.8 42.2 Z" fill="url(#beanPadGrad)"></path>
+                <ellipse cx="35.4" cy="38.0" rx="3.8" ry="1.45" transform="rotate(-12 35.4 38.0)" fill="#ffe4ec" opacity="0.92"></ellipse>
+              </g>
+            </defs>
+          </svg>
+
+          <!-- Two Orange Tabby Paws Clapping Each Other Together -->
+          <div class="cat-clap-stage">
+            <div class="cat-contact-shadow"></div>
+            <div class="clap-impact-burst">
+              <svg viewBox="0 0 44 32" width="100%" height="100%" fill="none">
+                <line x1="22" y1="11" x2="22" y2="3" stroke="#fef08a" stroke-width="2" stroke-linecap="round"></line>
+                <line x1="13" y1="14" x2="7" y2="8" stroke="#fbcfe8" stroke-width="2" stroke-linecap="round"></line>
+                <line x1="31" y1="14" x2="37" y2="8" stroke="#fbcfe8" stroke-width="2" stroke-linecap="round"></line>
+                <path d="M22 24 C22 24 17 20.5 17 17.5 C17 15.8 18.3 14.6 19.9 14.6 C20.9 14.6 21.6 15.2 22 15.9 C22.4 15.2 23.1 14.6 24.1 14.6 C25.7 14.6 27 15.8 27 17.5 C27 20.5 22 24 22 24 Z" fill="#f472b6"></path>
+              </svg>
+            </div>
+
+            <div class="cat-paw-left">
+              <svg viewBox="0 0 74 96" width="100%" height="100%" fill="none">
+                <use href="#tabby-paw-art"></use>
+              </svg>
+            </div>
+
+            <div class="cat-paw-right">
+              <svg viewBox="0 0 74 96" width="100%" height="100%" fill="none">
+                <g transform="translate(74, 0) scale(-1, 1)">
+                  <use href="#tabby-paw-art"></use>
+                </g>
+              </svg>
+            </div>
+          </div>
+        </article>
+
+        <!-- =======================================================
+             2. ROW 1, RIGHT: Cityscape
+             ======================================================= -->
+        <article class="nameplate plate-cityscape" data-default-name="Cityscape">
+          <div class="readability-gradient"></div>
+
+          <div class="discord-avatar-wrap">
+            <div class="discord-avatar-circle" style="background: linear-gradient(135deg, #9333ea, #c026d3);">🌃</div>
+            <span class="discord-status-badge" style="background: #f0b232;"></span>
+          </div>
+
+          <div class="member-text-stack">
+            <span class="plate-label">Cityscape</span>
+            <span class="member-substatus">Midnight synthwave</span>
+          </div>
+
+          <!-- Layered Twilight Purple Mist / Cloud Wisps -->
+          <svg class="city-clouds" viewBox="0 0 280 46" fill="none">
+            <path d="M18 32 Q42 15 72 26 Q102 12 135 25 Q165 14 195 28 L195 42 L18 42 Z" fill="#a855f7" opacity="0.22"></path>
+            <path d="M110 24 Q142 8 178 19 Q212 7 246 21 Q264 15 278 24 L278 40 L110 40 Z" fill="#d8b4fe" opacity="0.22"></path>
+          </svg>
+
+          <!-- Multi-Layered Architectural Skyline with Setbacks, Spires & Neon Billboards -->
+          <svg class="art-layer" viewBox="0 0 420 84" preserveAspectRatio="none">
+            <defs>
+              <linearGradient id="skyFar" x1="0" y1="20" x2="0" y2="84" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#581c87" stop-opacity="0.52"></stop>
+                <stop offset="100%" stop-color="#1e083d" stop-opacity="0.96"></stop>
+              </linearGradient>
+              <linearGradient id="skyMid" x1="0" y1="14" x2="0" y2="84" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#7e22ce" stop-opacity="0.86"></stop>
+                <stop offset="100%" stop-color="#240645" stop-opacity="0.99"></stop>
+              </linearGradient>
+              <linearGradient id="skyFront" x1="0" y1="8" x2="0" y2="84" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#a855f7"></stop>
+                <stop offset="35%" stop-color="#581c87"></stop>
+                <stop offset="100%" stop-color="#150429"></stop>
+              </linearGradient>
+              <linearGradient id="skyTall" x1="0" y1="4" x2="0" y2="84" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#d946ef"></stop>
+                <stop offset="30%" stop-color="#6b21a8"></stop>
+                <stop offset="100%" stop-color="#120324"></stop>
+              </linearGradient>
+            </defs>
+
+            <!-- Hazy Far Towers -->
+            <rect x="172" y="54" width="22" height="30" fill="url(#skyFar)"></rect>
+            <rect x="200" y="46" width="26" height="38" fill="url(#skyFar)"></rect>
+            <rect x="252" y="38" width="28" height="46" fill="url(#skyFar)"></rect>
+            <rect x="308" y="28" width="30" height="56" fill="url(#skyFar)"></rect>
+            <rect x="364" y="34" width="26" height="50" fill="url(#skyFar)"></rect>
+
+            <!-- Midground Violet Skyscrapers with Rooftop HVAC & Setbacks -->
+            <rect x="224" y="34" width="26" height="50" rx="1" fill="url(#skyMid)"></rect>
+            <rect x="229" y="30" width="10" height="4" fill="#4c1d95"></rect>
+            <rect x="278" y="22" width="30" height="62" rx="1" fill="url(#skyMid)"></rect>
+            <rect x="334" y="26" width="28" height="58" rx="1" fill="url(#skyMid)"></rect>
+
+            <!-- Foreground Skyscrapers with Side Shading & Neon Rooftop Rims -->
+            <rect x="238" y="28" width="26" height="56" rx="1.5" fill="url(#skyFront)"></rect>
+            <rect x="257" y="28" width="7" height="56" fill="#0d021c" opacity="0.45"></rect>
+            <line x1="238" y1="28.5" x2="264" y2="28.5" stroke="#f5d0fe" stroke-width="1.2" opacity="0.85"></line>
+
+            <!-- Tiered Setback Tower + Spire -->
+            <rect x="292" y="18" width="30" height="66" rx="1.5" fill="url(#skyFront)"></rect>
+            <rect x="297" y="13" width="20" height="5" rx="1" fill="#9333ea"></rect>
+            <rect x="314" y="18" width="8" height="66" fill="#0d021c" opacity="0.45"></rect>
+            <line x1="297" y1="13.5" x2="317" y2="13.5" stroke="#fae8ff" stroke-width="1.3" opacity="0.9"></line>
+            <line x1="307" y1="5" x2="307" y2="13" stroke="#f5d0fe" stroke-width="1.5"></line>
+
+            <!-- Tall Hero Skyscraper + Vertical Neon Sign -->
+            <rect x="346" y="19" width="32" height="65" rx="1.5" fill="url(#skyTall)"></rect>
+            <rect x="370" y="19" width="8" height="65" fill="#0d021c" opacity="0.45"></rect>
+            <line x1="346" y1="19.5" x2="378" y2="19.5" stroke="#ffffff" stroke-width="1.5" opacity="0.95"></line>
+            <line x1="362" y1="6" x2="362" y2="19" stroke="#ffffff" stroke-width="1.7"></line>
+            <!-- Glowing Cyan & Magenta Vertical Neon Signage -->
+            <rect x="343.5" y="29" width="2.4" height="16" rx="1" fill="#38bdf8"></rect>
+            <rect x="377.5" y="34" width="2.4" height="14" rx="1" fill="#f472b6"></rect>
+
+            <!-- Right Foreground Tower -->
+            <rect x="384" y="30" width="30" height="54" rx="1.5" fill="url(#skyFront)"></rect>
+            <rect x="406" y="30" width="8" height="54" fill="#0d021c" opacity="0.45"></rect>
+            <line x1="384" y1="30.5" x2="414" y2="30.5" stroke="#f5d0fe" stroke-width="1.2" opacity="0.85"></line>
+          </svg>
+
+          <!-- Live Shimmering Multi-Tone Windows, Aviation Beacons & Street Bloom Canvas -->
+          <canvas class="fx-canvas" id="canvas-city"></canvas>
+        </article>
+
+        <!-- =======================================================
+             3. ROW 2, LEFT: Spring Paradise
+             ======================================================= -->
+        <article class="nameplate plate-spring" data-default-name="Spring Paradise">
+          <div class="readability-gradient"></div>
+
+          <div class="discord-avatar-wrap">
+            <div class="discord-avatar-circle" style="background: linear-gradient(135deg, #22c55e, #15803d);">🌸</div>
+            <span class="discord-status-badge" style="background: #23a55a;"></span>
+          </div>
+
+          <div class="member-text-stack">
+            <span class="plate-label">Spring Paradise</span>
+            <span class="member-substatus">Sunlit meadow breeze</span>
+          </div>
+
+          <!-- Painterly Makoto Shinkai / Ghibli Sunlit Meadow & Lotus Artwork -->
+          <svg class="art-layer" viewBox="0 0 420 84" preserveAspectRatio="none">
+            <defs>
+              <linearGradient id="meadowMain" x1="145" y1="84" x2="418" y2="16" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#183f2b"></stop>
+                <stop offset="34%" stop-color="#2b6336"></stop>
+                <stop offset="68%" stop-color="#529e43"></stop>
+                <stop offset="100%" stop-color="#8cd459"></stop>
+              </linearGradient>
+              <linearGradient id="meadowSunlit" x1="230" y1="84" x2="420" y2="20" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#68b350" stop-opacity="0.1"></stop>
+                <stop offset="55%" stop-color="#bef264" stop-opacity="0.48"></stop>
+                <stop offset="100%" stop-color="#fef08a" stop-opacity="0.62"></stop>
+              </linearGradient>
+              <linearGradient id="mountainShadow" x1="140" y1="26" x2="360" y2="66" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#2b4c6e" stop-opacity="0.52"></stop>
+                <stop offset="100%" stop-color="#3e6b8a" stop-opacity="0.88"></stop>
+              </linearGradient>
+              <linearGradient id="mountainSunFace" x1="220" y1="24" x2="410" y2="60" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#5282a6" stop-opacity="0.65"></stop>
+                <stop offset="100%" stop-color="#7eb2cc" stop-opacity="0.85"></stop>
+              </linearGradient>
+              <linearGradient id="valleyMist" x1="0" y1="42" x2="0" y2="68" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#e0f2fe" stop-opacity="0"></stop>
+                <stop offset="50%" stop-color="#e0f2fe" stop-opacity="0.34"></stop>
+                <stop offset="100%" stop-color="#e0f2fe" stop-opacity="0"></stop>
+              </linearGradient>
+              <linearGradient id="sunBeamGrad" x1="405" y1="0" x2="215" y2="84" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#fef9c3" stop-opacity="0.38"></stop>
+                <stop offset="100%" stop-color="#fef9c3" stop-opacity="0"></stop>
+              </linearGradient>
+              <linearGradient id="lotusPetalReal" x1="0" y1="-13" x2="0" y2="4" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#fff1f5"></stop>
+                <stop offset="42%" stop-color="#f9a8d4"></stop>
+                <stop offset="80%" stop-color="#ec4899"></stop>
+                <stop offset="100%" stop-color="#9d174d"></stop>
+              </linearGradient>
+              <linearGradient id="lotusInnerPetal" x1="0" y1="-12" x2="0" y2="2" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#ffffff"></stop>
+                <stop offset="55%" stop-color="#fbcfe8"></stop>
+                <stop offset="100%" stop-color="#db2777"></stop>
+              </linearGradient>
+            </defs>
+
+            <!-- Volumetric Diagonal Crepuscular Sunbeams -->
+            <polygon points="348,0 420,0 320,84 235,84" fill="url(#sunBeamGrad)"></polygon>
+            <polygon points="392,0 420,0 385,84 342,84" fill="url(#sunBeamGrad)"></polygon>
+
+            <!-- Soft Sunlit Cumulus Clouds with Warm Rim Lighting & Cool Undersides -->
+            <g class="spring-cloud-1" opacity="0.68">
+              <ellipse cx="255" cy="18" rx="30" ry="8" fill="#bae6fd"></ellipse>
+              <ellipse cx="256" cy="16" rx="28" ry="7.5" fill="#f0f9ff"></ellipse>
+              <ellipse cx="276" cy="14" rx="22" ry="7.5" fill="#ffffff"></ellipse>
+              <ellipse cx="238" cy="19" rx="18" ry="6" fill="#e0f2fe"></ellipse>
+            </g>
+            <g class="spring-cloud-2" opacity="0.84">
+              <ellipse cx="355" cy="22" rx="36" ry="9" fill="#bae6fd"></ellipse>
+              <ellipse cx="355" cy="20" rx="35" ry="9" fill="#ffffff"></ellipse>
+              <ellipse cx="334" cy="18" rx="20" ry="7" fill="#fefce8"></ellipse>
+              <ellipse cx="378" cy="21" rx="22" ry="7" fill="#ffffff"></ellipse>
+            </g>
+
+            <!-- Sculpted Mountain Ranges with Shadow & Sunlit Ridge Faces -->
+            <path d="M125 84 L192 40 L246 56 L312 26 L378 48 L420 33 L420 84 Z" fill="url(#mountainShadow)"></path>
+            <!-- Sunlit East-Facing Mountain Slopes -->
+            <path d="M192 40 L214 50 L204 62 L188 56 Z" fill="url(#mountainSunFace)"></path>
+            <path d="M312 26 L346 42 L332 58 L306 46 Z" fill="url(#mountainSunFace)"></path>
+            <path d="M378 48 L420 33 L420 56 L372 60 Z" fill="url(#mountainSunFace)"></path>
+
+            <!-- Soft Atmospheric Valley Mist -->
+            <rect x="145" y="42" width="275" height="24" fill="url(#valleyMist)"></rect>
+
+            <!-- Rolling Emerald & Chartreuse Hillside -->
+            <path d="M132 84 C202 78 262 61 316 40 C358 24 390 17 420 14 L420 84 Z" fill="url(#meadowMain)"></path>
+            <path d="M218 84 C276 67 338 44 420 22 L420 84 Z" fill="url(#meadowSunlit)"></path>
+
+            <!-- Undulating Hillside Turf Contours & Soft Ground Shadows -->
+            <path d="M175 84 C235 74 295 56 365 34 C388 27 406 23 420 21 L420 84 Z" fill="#173d24" opacity="0.28"></path>
+            <path d="M245 84 C298 69 354 50 420 35 L420 84 Z" fill="#296633" opacity="0.32"></path>
+            <ellipse cx="318" cy="62" rx="34" ry="9" transform="rotate(-18 318 62)" fill="#bef264" opacity="0.24"></ellipse>
+            <ellipse cx="368" cy="40" rx="28" ry="8" transform="rotate(-22 368 40)" fill="#fef08a" opacity="0.24"></ellipse>
+
+            <!-- Textured Dark-Emerald Meadow Shrubs & Stemmed Wildflowers -->
+            <g class="spring-grass-sway">
+              <!-- Soft Foliage Tufts -->
+              <g fill="#1e522d" opacity="0.72">
+                <circle cx="256" cy="76" r="6"></circle>
+                <circle cx="263" cy="75" r="5"></circle>
+                <circle cx="312" cy="64" r="7"></circle>
+                <circle cx="320" cy="62" r="5.5"></circle>
+                <circle cx="358" cy="46" r="6.5"></circle>
+              </g>
+
+              <!-- Stemmed Multi-Petal Wildflowers -->
+              <path d="M268 79 L268 70 M288 73 L288 61 M305 80 L305 71 M322 65 L322 53 M338 75 L338 63 M350 54 L350 43 M364 66 L364 55" stroke="#1b4d27" stroke-width="1.1" stroke-linecap="round"></path>
+
+              <!-- Golden Buttercup -->
+              <g transform="translate(268, 70)">
+                <circle cx="-1.6" cy="-1.2" r="1.7" fill="#fde047"></circle>
+                <circle cx="1.6" cy="-1.2" r="1.7" fill="#facc15"></circle>
+                <circle cx="0" cy="1.5" r="1.7" fill="#fde047"></circle>
+                <circle cx="0" cy="0" r="1.1" fill="#b45309"></circle>
+              </g>
+              <!-- Coral-Pink Meadow Blossom -->
+              <g transform="translate(288, 61)">
+                <circle cx="-1.8" cy="0" r="1.8" fill="#fb7185"></circle>
+                <circle cx="1.8" cy="0" r="1.8" fill="#fda4af"></circle>
+                <circle cx="0" cy="-1.8" r="1.8" fill="#fb7185"></circle>
+                <circle cx="0" cy="1.8" r="1.8" fill="#f43f5e"></circle>
+                <circle cx="0" cy="0" r="1.2" fill="#fef08a"></circle>
+              </g>
+              <!-- White Daisy -->
+              <g transform="translate(305, 71)">
+                <ellipse cx="0" cy="0" rx="3.2" ry="1.3" fill="#ffffff"></ellipse>
+                <ellipse cx="0" cy="0" rx="1.3" ry="3.2" fill="#ffffff"></ellipse>
+                <circle cx="0" cy="0" r="1.2" fill="#f59e0b"></circle>
+              </g>
+              <!-- Sunlit Buttercup Cluster -->
+              <g transform="translate(322, 53)">
+                <circle cx="-1.7" cy="-1" r="1.8" fill="#fef08a"></circle>
+                <circle cx="1.7" cy="-1" r="1.8" fill="#fde047"></circle>
+                <circle cx="0" cy="1.6" r="1.8" fill="#facc15"></circle>
+                <circle cx="0" cy="0" r="1.1" fill="#92400e"></circle>
+              </g>
+              <g transform="translate(338, 63)">
+                <circle cx="-1.8" cy="-1.1" r="1.9" fill="#fde047"></circle>
+                <circle cx="1.8" cy="-1.1" r="1.9" fill="#fef08a"></circle>
+                <circle cx="0" cy="1.7" r="1.9" fill="#facc15"></circle>
+                <circle cx="0" cy="0" r="1.2" fill="#92400e"></circle>
+              </g>
+              <g transform="translate(350, 43)">
+                <circle cx="-1.6" cy="0" r="1.7" fill="#fda4af"></circle>
+                <circle cx="1.6" cy="0" r="1.7" fill="#fecdd3"></circle>
+                <circle cx="0" cy="-1.6" r="1.7" fill="#fb7185"></circle>
+                <circle cx="0" cy="0" r="1.1" fill="#fde047"></circle>
+              </g>
+              <g transform="translate(364, 55)">
+                <ellipse cx="0" cy="0" rx="3.4" ry="1.4" fill="#ffffff"></ellipse>
+                <ellipse cx="0" cy="0" rx="1.4" ry="3.4" fill="#ffffff"></ellipse>
+                <circle cx="0" cy="0" r="1.2" fill="#f59e0b"></circle>
+              </g>
+            </g>
+
+            <!-- Top-Right Corner Pink Blossom Accent -->
+            <g class="spring-blossom-sway" transform="translate(405, 10)">
+              <ellipse cx="-10" cy="4" rx="9" ry="5" transform="rotate(-24 -10 4)" fill="url(#lotusPetalReal)" stroke="#831843" stroke-width="0.5"></ellipse>
+              <ellipse cx="-5" cy="11" rx="9" ry="5" transform="rotate(-64 -5 11)" fill="url(#lotusInnerPetal)" stroke="#831843" stroke-width="0.5"></ellipse>
+              <ellipse cx="5" cy="10" rx="8" ry="4.6" transform="rotate(34 5 10)" fill="#f9a8d4"></ellipse>
+              <circle cx="-1" cy="5" r="3.1" fill="#fde047"></circle>
+            </g>
+
+            <!-- Foreground Right Botanical Leaves & Veined Layered Lotus Blossoms -->
+            <g class="spring-blossom-sway">
+              <!-- Deep Emerald Leaves with Central Midrib Veins -->
+              <path d="M358 84 C363 66 379 60 395 67 C384 76 373 82 358 84 Z" fill="#134223"></path>
+              <path d="M362 82 Q377 73 391 68" stroke="#4ade80" stroke-width="0.8" opacity="0.45" fill="none"></path>
+              <path d="M397 66 C401 49 414 43 420 47 L420 68 Z" fill="#1e5c34"></path>
+              <ellipse cx="375" cy="78" rx="17" ry="6.8" transform="rotate(-16 375 78)" fill="#184f2c"></ellipse>
+              <path d="M362 81 Q375 77 389 75" stroke="#86efac" stroke-width="0.9" opacity="0.5" fill="none"></path>
+
+              <!-- Main Foreground Layered Lotus Blossom -->
+              <g transform="translate(389, 65)">
+                <!-- Soft Cast Shadow on Leaf -->
+                <ellipse cx="0" cy="5" rx="14" ry="5" fill="#0d2e18" opacity="0.42"></ellipse>
+                <!-- Outer Cupped Petals -->
+                <ellipse cx="-13.5" cy="2" rx="12" ry="6.2" transform="rotate(-20 -13.5 2)" fill="url(#lotusPetalReal)" stroke="#831843" stroke-width="0.55"></ellipse>
+                <ellipse cx="13.5" cy="2" rx="12" ry="6.2" transform="rotate(20 13.5 2)" fill="url(#lotusPetalReal)" stroke="#831843" stroke-width="0.55"></ellipse>
+                <ellipse cx="-8.5" cy="-8.5" rx="11" ry="6" transform="rotate(-52 -8.5 -8.5)" fill="url(#lotusPetalReal)" stroke="#831843" stroke-width="0.55"></ellipse>
+                <ellipse cx="8.5" cy="-8.5" rx="11" ry="6" transform="rotate(52 8.5 -8.5)" fill="url(#lotusPetalReal)" stroke="#831843" stroke-width="0.55"></ellipse>
+                <!-- Upright Inner Cup Petals with Delicate Veins -->
+                <ellipse cx="0" cy="-10.5" rx="7.2" ry="11.5" fill="url(#lotusInnerPetal)" stroke="#9d174d" stroke-width="0.55"></ellipse>
+                <line x1="0" y1="-2" x2="0" y2="-18" stroke="#f472b6" stroke-width="0.6" opacity="0.55"></line>
+                <ellipse cx="-4.5" cy="-3.5" rx="5.8" ry="8.5" transform="rotate(-24 -4.5 -3.5)" fill="url(#lotusInnerPetal)" stroke="#9d174d" stroke-width="0.5"></ellipse>
+                <ellipse cx="4.5" cy="-3.5" rx="5.8" ry="8.5" transform="rotate(24 4.5 -3.5)" fill="url(#lotusInnerPetal)" stroke="#9d174d" stroke-width="0.5"></ellipse>
+                <!-- Golden Stamen Crown -->
+                <circle cx="0" cy="-1" r="4.8" fill="#b45309"></circle>
+                <circle cx="0" cy="-1.6" r="3.2" fill="#fde047"></circle>
+                <circle cx="-1.5" cy="-2.2" r="0.7" fill="#ffffff"></circle>
+                <circle cx="1.6" cy="-1.8" r="0.7" fill="#ffffff"></circle>
+                <!-- Morning Dewdrop on Left Petal -->
+                <circle cx="-9.5" cy="1.2" r="1.3" fill="#ffffff" opacity="0.9"></circle>
+              </g>
+
+              <!-- Secondary Right-Edge Lotus Blossom -->
+              <g transform="translate(413, 73)">
+                <ellipse cx="-9.5" cy="-4" rx="9.5" ry="5.2" transform="rotate(-35 -9.5 -4)" fill="url(#lotusPetalReal)" stroke="#831843" stroke-width="0.5"></ellipse>
+                <ellipse cx="2" cy="-9.5" rx="8.5" ry="5.2" transform="rotate(15 2 -9.5)" fill="url(#lotusInnerPetal)" stroke="#831843" stroke-width="0.5"></ellipse>
+                <ellipse cx="-5" cy="5.5" rx="9.5" ry="5.2" transform="rotate(20 -5 5.5)" fill="#db2777"></ellipse>
+                <circle cx="-2" cy="-1" r="3.4" fill="#fde047"></circle>
+              </g>
+            </g>
+          </svg>
+
+          <!-- Live Wind-Swept Grass Blades, Golden Pollen & Detailed Butterfly Canvas -->
+          <canvas class="fx-canvas" id="canvas-spring"></canvas>
+        </article>
+
+        <!-- =======================================================
+             4. ROW 2, RIGHT: Koi Pond
+             ======================================================= -->
+        <article class="nameplate plate-koi" data-default-name="Koi Pond">
+          <div class="readability-gradient"></div>
+
+          <div class="discord-avatar-wrap">
+            <div class="discord-avatar-circle" style="background: linear-gradient(135deg, #0284c7, #0369a1);">🐟</div>
+            <span class="discord-status-badge" style="background: #23a55a;"></span>
+          </div>
+
+          <div class="member-text-stack">
+            <span class="plate-label">Koi Pond</span>
+            <span class="member-substatus">Tranquil water dance</span>
+          </div>
+
+          <!-- Submerged Pond River Stones, Lily Pad Cast Shadows & Veined Lily Pads -->
+          <svg class="art-layer" viewBox="0 0 420 84" preserveAspectRatio="none">
+            <defs>
+              <radialGradient id="lilyPadGrad" cx="40%" cy="35%" r="65%">
+                <stop offset="0%" stop-color="#588c52"></stop>
+                <stop offset="70%" stop-color="#355e32"></stop>
+                <stop offset="100%" stop-color="#1e3b1c"></stop>
+              </radialGradient>
+            </defs>
+            <circle cx="360" cy="44" r="58" fill="#38bdf8" opacity="0.12"></circle>
+
+            <!-- Smooth Submerged River Stones on Pond Floor -->
+            <g opacity="0.34">
+              <ellipse cx="322" cy="68" rx="13" ry="8" fill="#0c2238"></ellipse>
+              <ellipse cx="338" cy="74" rx="10" ry="6" fill="#091a2b"></ellipse>
+              <ellipse cx="395" cy="46" rx="14" ry="9" fill="#0c2238"></ellipse>
+              <ellipse cx="290" cy="76" rx="11" ry="6" fill="#0a1d30"></ellipse>
+            </g>
+
+            <!-- Soft Cast Shadows on Pond Bed Below Lily Pads (True Water Depth!) -->
+            <g opacity="0.45">
+              <ellipse cx="393" cy="83" rx="17" ry="11" fill="#051324"></ellipse>
+              <ellipse cx="348" cy="85" rx="14" ry="9" fill="#051324"></ellipse>
+              <ellipse cx="405" cy="21" rx="12" ry="8" fill="#051324"></ellipse>
+            </g>
+
+            <!-- Surface Veined Botanical Lily Pads -->
+            <g opacity="0.9">
+              <path d="M386 81 A17 12 0 1 1 412 69 L399 76 Z" fill="url(#lilyPadGrad)" stroke="#1b3619" stroke-width="0.9"></path>
+              <path d="M399 76 L391 67 M399 76 L406 66 M399 76 L388 76" stroke="#7cb374" stroke-width="0.7" opacity="0.45"></path>
+
+              <path d="M342 83 A14 10 0 1 1 364 75 L353 80 Z" fill="url(#lilyPadGrad)" stroke="#1b3619" stroke-width="0.8"></path>
+              <path d="M402 14 A12 8 0 1 1 418 22 L410 17 Z" fill="url(#lilyPadGrad)" opacity="0.85"></path>
+            </g>
+          </svg>
+
+          <!-- Live 60FPS Underwater Caustics, Articulated Koi & Water Ripples Canvas -->
+          <canvas class="fx-canvas" id="canvas-koi"></canvas>
+        </article>
+
+        <!-- =======================================================
+             5. ROW 3, LEFT: Twilight
+             ======================================================= -->
+        <article class="nameplate plate-twilight" data-default-name="Twilight">
+          <div class="readability-gradient"></div>
+
+          <div class="discord-avatar-wrap">
+            <div class="discord-avatar-circle" style="background: linear-gradient(135deg, #2563eb, #1d4ed8);">✨</div>
+            <span class="discord-status-badge" style="background: #f23f43;"></span>
+          </div>
+
+          <div class="member-text-stack">
+            <span class="plate-label">Twilight</span>
+            <span class="member-substatus">Stargazing in cobalt</span>
+          </div>
+
+          <div class="twilight-nebula"></div>
+
+          <!-- Live 60FPS Milky Way Dust Band, Multi-Temp Starfield & Optical Spikes Canvas -->
+          <canvas class="fx-canvas" id="canvas-twilight"></canvas>
+        </article>
+
+        <!-- =======================================================
+             6. ROW 3, RIGHT: Cherry Blossoms
+             ======================================================= -->
+        <article class="nameplate plate-sakura" data-default-name="Cherry Blossoms">
+          <div class="readability-gradient"></div>
+
+          <div class="discord-avatar-wrap">
+            <div class="discord-avatar-circle" style="background: linear-gradient(135deg, #db2777, #9d174d);">🌺</div>
+            <span class="discord-status-badge" style="background: #23a55a;"></span>
+          </div>
+
+          <div class="member-text-stack">
+            <span class="plate-label">Cherry Blossoms</span>
+            <span class="member-substatus">Spring night petals</span>
+          </div>
+
+          <!-- Moonlit Cherry Bark Branch & Varied-Perspective Sakura Blossoms -->
+          <svg class="art-layer" viewBox="0 0 420 84" preserveAspectRatio="none">
+            <defs>
+              <linearGradient id="sakuraPetalGrad" x1="0" y1="-16" x2="0" y2="0" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#ffe4ee"></stop>
+                <stop offset="52%" stop-color="#f5a3be"></stop>
+                <stop offset="88%" stop-color="#d45982"></stop>
+                <stop offset="100%" stop-color="#9d174d"></stop>
+              </linearGradient>
+              <linearGradient id="sakuraBranchGrad" x1="275" y1="84" x2="420" y2="38" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#1f072e"></stop>
+                <stop offset="55%" stop-color="#3b114f"></stop>
+                <stop offset="100%" stop-color="#581c75"></stop>
+              </linearGradient>
+              <g id="sakura-blossom-rich">
+                <!-- Soft Moonlight Glow Behind Blossom -->
+                <circle cx="0" cy="0" r="14" fill="#f9a8d4" opacity="0.16"></circle>
+                <!-- 5 Notched Petals with Delicate Central Vein -->
+                <g>
+                  <path d="M0 0 C-5.5 -7 -5.5 -14.5 -1.4 -16.5 L0 -14.2 L1.4 -16.5 C5.5 -14.5 5.5 -7 0 0 Z" fill="url(#sakuraPetalGrad)" stroke="#4a1536" stroke-width="0.75" stroke-linejoin="round"></path>
+                  <line x1="0" y1="-2" x2="0" y2="-11" stroke="#be185d" stroke-width="0.5" opacity="0.45"></line>
+                </g>
+                <g transform="rotate(72)">
+                  <path d="M0 0 C-5.5 -7 -5.5 -14.5 -1.4 -16.5 L0 -14.2 L1.4 -16.5 C5.5 -14.5 5.5 -7 0 0 Z" fill="url(#sakuraPetalGrad)" stroke="#4a1536" stroke-width="0.75" stroke-linejoin="round"></path>
+                  <line x1="0" y1="-2" x2="0" y2="-11" stroke="#be185d" stroke-width="0.5" opacity="0.45"></line>
+                </g>
+                <g transform="rotate(144)">
+                  <path d="M0 0 C-5.5 -7 -5.5 -14.5 -1.4 -16.5 L0 -14.2 L1.4 -16.5 C5.5 -14.5 5.5 -7 0 0 Z" fill="url(#sakuraPetalGrad)" stroke="#4a1536" stroke-width="0.75" stroke-linejoin="round"></path>
+                  <line x1="0" y1="-2" x2="0" y2="-11" stroke="#be185d" stroke-width="0.5" opacity="0.45"></line>
+                </g>
+                <g transform="rotate(216)">
+                  <path d="M0 0 C-5.5 -7 -5.5 -14.5 -1.4 -16.5 L0 -14.2 L1.4 -16.5 C5.5 -14.5 5.5 -7 0 0 Z" fill="url(#sakuraPetalGrad)" stroke="#4a1536" stroke-width="0.75" stroke-linejoin="round"></path>
+                  <line x1="0" y1="-2" x2="0" y2="-11" stroke="#be185d" stroke-width="0.5" opacity="0.45"></line>
+                </g>
+                <g transform="rotate(288)">
+                  <path d="M0 0 C-5.5 -7 -5.5 -14.5 -1.4 -16.5 L0 -14.2 L1.4 -16.5 C5.5 -14.5 5.5 -7 0 0 Z" fill="url(#sakuraPetalGrad)" stroke="#4a1536" stroke-width="0.75" stroke-linejoin="round"></path>
+                  <line x1="0" y1="-2" x2="0" y2="-11" stroke="#be185d" stroke-width="0.5" opacity="0.45"></line>
+                </g>
+                <!-- Deep Crimson Center & Stamen Filaments with Golden Anthers -->
+                <circle cx="0" cy="0" r="3.2" fill="#831843"></circle>
+                <path d="M0 0 L-3 -4.5 M0 0 L3.2 -4 M0 0 L4.5 1.8 M0 0 L-1.5 4.8 M0 0 L-4.5 1.2" stroke="#fbcfe8" stroke-width="0.6"></path>
+                <circle cx="-3" cy="-4.5" r="0.95" fill="#fde047"></circle>
+                <circle cx="3.2" cy="-4" r="0.95" fill="#fde047"></circle>
+                <circle cx="4.5" cy="1.8" r="0.95" fill="#fde047"></circle>
+                <circle cx="-1.5" cy="4.8" r="0.95" fill="#fde047"></circle>
+                <circle cx="-4.5" cy="1.2" r="0.95" fill="#fde047"></circle>
+              </g>
+            </defs>
+
+            <!-- Soft Out-of-Focus Background Bokeh Blossoms -->
+            <g opacity="0.32">
+              <circle cx="328" cy="54" r="11" fill="#f472b6"></circle>
+              <circle cx="378" cy="28" r="13" fill="#f9a8d4"></circle>
+              <circle cx="302" cy="70" r="9" fill="#e879f9"></circle>
+            </g>
+
+            <g class="sakura-cluster-sway">
+              <!-- Textured Dark Cherry Bark Branch + Moonlight Top Rim -->
+              <path d="M275 84 Q340 76 420 42" stroke="url(#sakuraBranchGrad)" stroke-width="4.4" fill="none" stroke-linecap="round"></path>
+              <path d="M277 82.5 Q341 74.5 419 40.5" stroke="#c084fc" stroke-width="0.9" opacity="0.45" fill="none"></path>
+              <path d="M356 72 Q386 55 416 26" stroke="url(#sakuraBranchGrad)" stroke-width="3.0" fill="none" stroke-linecap="round"></path>
+
+              <!-- Unopened Pink Blossom Buds -->
+              <ellipse cx="326" cy="71" rx="3.2" ry="5.5" transform="rotate(-35 326 71)" fill="#f472b6" stroke="#4a1536" stroke-width="0.7"></ellipse>
+              <ellipse cx="401" cy="29" rx="3.0" ry="5.2" transform="rotate(-20 401 29)" fill="#fbcfe8" stroke="#4a1536" stroke-width="0.7"></ellipse>
+
+              <!-- Varied-Perspective Sakura Blossoms -->
+              <use href="#sakura-blossom-rich" transform="translate(288, 81) scale(0.72) rotate(14)"></use>
+              <use href="#sakura-blossom-rich" transform="translate(314, 78) scale(0.86, 0.74) rotate(-18)"></use>
+              <use href="#sakura-blossom-rich" transform="translate(340, 75) scale(0.96) rotate(22)"></use>
+              <use href="#sakura-blossom-rich" transform="translate(366, 68) scale(1.16) rotate(-12)"></use>
+              <use href="#sakura-blossom-rich" transform="translate(392, 56) scale(1.24, 1.12) rotate(16)"></use>
+              <use href="#sakura-blossom-rich" transform="translate(410, 36) scale(1.04) rotate(-26)"></use>
+              <use href="#sakura-blossom-rich" transform="translate(412, 71) scale(1.08) rotate(8)"></use>
+              <use href="#sakura-blossom-rich" transform="translate(384, 81) scale(0.92, 0.78) rotate(-14)"></use>
+            </g>
+          </svg>
+
+          <!-- Live 3D Tumbling Sakura Petals & Depth-of-Field Bokeh Canvas -->
+          <canvas class="fx-canvas" id="canvas-sakura"></canvas>
+        </article>
+
+        <!-- =======================================================
+             7. ROW 4, LEFT: Vengeance
+             ======================================================= -->
+        <article class="nameplate plate-vengeance" data-default-name="Vengeance">
+          <div class="readability-gradient"></div>
+
+          <div class="discord-avatar-wrap">
+            <div class="discord-avatar-circle" style="background: linear-gradient(135deg, #c026d3, #7e22ce);">🔥</div>
+            <span class="discord-status-badge" style="background: #f23f43;"></span>
+          </div>
+
+          <div class="member-text-stack">
+            <span class="plate-label">Vengeance</span>
+            <span class="member-substatus">Arcane violet flames</span>
+          </div>
+
+          <div class="vengeance-glow"></div>
+
+          <!-- Live 60FPS Roaring Curl-Turbulent Plasma Flames & Spark Trails Canvas -->
+          <canvas class="fx-canvas" id="canvas-vengeance"></canvas>
+        </article>
+
+        <!-- =======================================================
+             8. ROW 4, RIGHT: Angel
+             ======================================================= -->
+        <article class="nameplate plate-angel" data-default-name="Angel">
+          <div class="readability-gradient"></div>
+
+          <div class="discord-avatar-wrap">
+            <div class="discord-avatar-circle" style="background: linear-gradient(135deg, #f472b6, #db2777);">🪽</div>
+            <span class="discord-status-badge" style="background: #23a55a;"></span>
+          </div>
+
+          <div class="member-text-stack">
+            <span class="plate-label">Angel</span>
+            <span class="member-substatus">Floating in clouds</span>
+          </div>
+
+          <!-- Soft Backlit Heaven Clouds -->
+          <svg class="angel-clouds" viewBox="0 0 260 54" fill="none">
+            <defs>
+              <linearGradient id="angelCloudGrad" x1="0" y1="14" x2="0" y2="54" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#fbcfe8" stop-opacity="0.28"></stop>
+                <stop offset="100%" stop-color="#581c87" stop-opacity="0"></stop>
+              </linearGradient>
+            </defs>
+            <path d="M20 54 Q45 28 82 38 Q115 20 155 34 Q190 18 228 32 Q248 26 260 36 L260 54 Z" fill="url(#angelCloudGrad)"></path>
+          </svg>
+
+          <!-- Live Drifting Downy Feathers & Twinkling Stardust Canvas -->
+          <canvas class="fx-canvas" id="canvas-angel"></canvas>
+
+          <!-- Sculpted Rose-Quartz Heart, Golden Halo & Multi-Plume Downy Wings -->
+          <div class="angel-heart-float">
+            <svg viewBox="0 0 68 48" width="100%" height="100%" fill="none">
+              <defs>
+                <radialGradient id="angelHeartGrad" cx="36%" cy="30%" r="72%">
+                  <stop offset="0%" stop-color="#ffe4f0"></stop>
+                  <stop offset="42%" stop-color="#f79bc0"></stop>
+                  <stop offset="82%" stop-color="#d65c89"></stop>
+                  <stop offset="100%" stop-color="#9e335c"></stop>
+                </radialGradient>
+                <linearGradient id="wingPlumeGrad" x1="0" y1="10" x2="0" y2="34" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#ffffff"></stop>
+                  <stop offset="65%" stop-color="#ece6f7"></stop>
+                  <stop offset="100%" stop-color="#c3b4db"></stop>
+                </linearGradient>
+                <linearGradient id="haloGoldGrad" x1="22" y1="4" x2="46" y2="10" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#fef08a"></stop>
+                  <stop offset="50%" stop-color="#facc15"></stop>
+                  <stop offset="100%" stop-color="#fde047"></stop>
+                </linearGradient>
+              </defs>
+
+              <!-- Floating Luminous Golden Halo Ring -->
+              <ellipse cx="34" cy="7.5" rx="9.5" ry="2.6" stroke="url(#haloGoldGrad)" stroke-width="1.8" opacity="0.92"></ellipse>
+
+              <!-- Left Multi-Plume Downy Angel Wing -->
+              <g class="angel-wing-left">
+                <path d="M25 20 C16 11 4 12.5 3 19 C2.4 23 7 24.5 11 24.5 C7.8 26.5 9.2 29.5 13.8 28.8 C12.4 31 15.5 32.5 19.5 30.2 L26 25 Z" fill="url(#wingPlumeGrad)" stroke="#3b1832" stroke-width="1.7" stroke-linejoin="round"></path>
+                <!-- Layered Covert & Primary Feather Plume Shading -->
+                <path d="M11 24.5 L18.5 22.2 M13.8 28.8 L20.5 25.5 M9 18.5 L17.5 19.2" stroke="#b9a8d6" stroke-width="1.15" stroke-linecap="round"></path>
+              </g>
+
+              <!-- Right Multi-Plume Downy Angel Wing -->
+              <g class="angel-wing-right">
+                <path d="M43 20 C52 11 64 12.5 65 19 C65.6 23 61 24.5 57 24.5 C60.2 26.5 58.8 29.5 54.2 28.8 C55.6 31 52.5 32.5 48.5 30.2 L42 25 Z" fill="url(#wingPlumeGrad)" stroke="#3b1832" stroke-width="1.7" stroke-linejoin="round"></path>
+                <path d="M57 24.5 L49.5 22.2 M54.2 28.8 L47.5 25.5 M59 18.5 L50.5 19.2" stroke="#b9a8d6" stroke-width="1.15" stroke-linecap="round"></path>
+              </g>
+
+              <!-- Sculpted 3D Rose-Quartz Heart -->
+              <path d="M34 38.5 C34 38.5 20.5 29.8 20.5 20.8 C20.5 16.2 24.0 13.2 28.1 13.2 C30.8 13.2 32.9 14.7 34 16.7 C35.1 14.7 37.2 13.2 39.9 13.2 C44.0 13.2 47.5 16.2 47.5 20.8 C47.5 29.8 34 38.5 34 38.5 Z" fill="url(#angelHeartGrad)" stroke="#3b1832" stroke-width="1.9" stroke-linejoin="round"></path>
+              <!-- Soft Bottom Rim Bounce Light & Glossy Specular Highlight -->
+              <path d="M27 31.5 Q34 35.8 41 31.5" stroke="#fbcfe8" stroke-width="1.2" stroke-linecap="round" opacity="0.65"></path>
+              <ellipse cx="26.8" cy="18.6" rx="2.7" ry="1.4" transform="rotate(-32 26.8 18.6)" fill="#ffffff" opacity="0.92"></ellipse>
+            </svg>
+          </div>
+        </article>
+
+      </section>
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      const DPR = Math.min(window.devicePixelRatio || 1, 2);
+      const W = 420;
+      const H = 84;
+      let hoverOnlyMode = false;
+      const hoveredCards = new Set();
+
+      function setupHiDPICanvas(canvas, width, height) {
+        canvas.width = Math.round(width * DPR);
+        canvas.height = Math.round(height * DPR);
+        const ctx = canvas.getContext('2d');
+        ctx.scale(DPR, DPR);
+        return ctx;
+      }
+
+      function shouldAnimate(card) {
+        return !hoverOnlyMode || hoveredCards.has(card);
+      }
+
+      /* =========================================================
+         UI Controls & Card Specular Tracking
+         ========================================================= */
+      const nameplates = document.querySelectorAll('.nameplate');
+      const customNameInput = document.getElementById('custom-name-input');
+      const resetNamesBtn = document.getElementById('reset-names-btn');
+      const modeAlwaysBtn = document.getElementById('mode-always');
+      const modeHoverBtn = document.getElementById('mode-hover');
+      const viewGridBtn = document.getElementById('view-grid');
+      const viewDiscordBtn = document.getElementById('view-discord');
+      const copyCodeBtn = document.getElementById('copy-code-btn');
+      const copyBtnText = document.getElementById('copy-btn-text');
+      const copyIconDefault = document.getElementById('copy-icon-default');
+      const copyIconCheck = document.getElementById('copy-icon-check');
+
+      nameplates.forEach((card) => {
+        card.addEventListener('pointermove', (e) => {
+          const rect = card.getBoundingClientRect();
+          const x = ((e.clientX - rect.left) / rect.width) * 100;
+          const y = ((e.clientY - rect.top) / rect.height) * 100;
+          card.style.setProperty('--mx', `${x.toFixed(1)}%`);
+          card.style.setProperty('--my', `${y.toFixed(1)}%`);
+        });
+
+        card.addEventListener('mouseenter', () => hoveredCards.add(card));
+        card.addEventListener('mouseleave', () => hoveredCards.delete(card));
+      });
+
+      customNameInput.addEventListener('input', (e) => {
+        const value = e.target.value.trim();
+        nameplates.forEach((card) => {
+          const label = card.querySelector('.plate-label');
+          if (label) {
+            label.textContent = value || card.dataset.defaultName;
+          }
+        });
+      });
+
+      resetNamesBtn.addEventListener('click', () => {
+        customNameInput.value = '';
+        nameplates.forEach((card) => {
+          const label = card.querySelector('.plate-label');
+          if (label) {
+            label.textContent = card.dataset.defaultName;
+          }
+        });
+      });
+
+      modeAlwaysBtn.addEventListener('click', () => {
+        hoverOnlyMode = false;
+        document.body.classList.remove('hover-mode');
+        modeAlwaysBtn.classList.add('active');
+        modeHoverBtn.classList.remove('active');
+      });
+
+      modeHoverBtn.addEventListener('click', () => {
+        hoverOnlyMode = true;
+        document.body.classList.add('hover-mode');
+        modeHoverBtn.classList.add('active');
+        modeAlwaysBtn.classList.remove('active');
+      });
+
+      viewGridBtn.addEventListener('click', () => {
+        document.body.classList.remove('discord-mode');
+        viewGridBtn.classList.add('active');
+        viewDiscordBtn.classList.remove('active');
+      });
+
+      viewDiscordBtn.addEventListener('click', () => {
+        document.body.classList.add('discord-mode');
+        viewDiscordBtn.classList.add('active');
+        viewGridBtn.classList.remove('active');
+      });
+
+      let copyResetTimer = null;
+      copyCodeBtn.addEventListener('click', () => {
+        // Clone document and normalize runtime UI states so copied code is pristine
+        const clone = document.documentElement.cloneNode(true);
+        const cloneBody = clone.querySelector('body');
+        if (cloneBody) {
+          cloneBody.classList.remove('hover-mode', 'discord-mode');
+        }
+        clone.querySelectorAll('.nameplate').forEach((card) => {
+          card.removeAttribute('style');
+          const lbl = card.querySelector('.plate-label');
+          if (lbl && card.dataset.defaultName) {
+            lbl.textContent = card.dataset.defaultName;
+          }
+        });
+        clone.querySelectorAll('canvas').forEach((cvs) => {
+          cvs.removeAttribute('width');
+          cvs.removeAttribute('height');
+        });
+        const cloneInput = clone.querySelector('#custom-name-input');
+        if (cloneInput) cloneInput.removeAttribute('value');
+
+        const cloneAlways = clone.querySelector('#mode-always');
+        const cloneHover = clone.querySelector('#mode-hover');
+        const cloneGrid = clone.querySelector('#view-grid');
+        const cloneDiscord = clone.querySelector('#view-discord');
+        if (cloneAlways) cloneAlways.classList.add('active');
+        if (cloneHover) cloneHover.classList.remove('active');
+        if (cloneGrid) cloneGrid.classList.add('active');
+        if (cloneDiscord) cloneDiscord.classList.remove('active');
+
+        const cloneCopyBtn = clone.querySelector('#copy-code-btn');
+        const cloneCopyText = clone.querySelector('#copy-btn-text');
+        const cloneIconDef = clone.querySelector('#copy-icon-default');
+        const cloneIconChk = clone.querySelector('#copy-icon-check');
+        if (cloneCopyBtn) cloneCopyBtn.classList.remove('copied');
+        if (cloneCopyText) cloneCopyText.textContent = 'Copy Code';
+        if (cloneIconDef) cloneIconDef.style.display = '';
+        if (cloneIconChk) cloneIconChk.style.display = 'none';
+
+        const fullHtml = '<!DOCTYPE html>\n' + clone.outerHTML;
+
+        // Copy using hidden textarea + execCommand for reliable iframe compatibility
+        const tempArea = document.createElement('textarea');
+        tempArea.value = fullHtml;
+        tempArea.setAttribute('readonly', '');
+        tempArea.style.position = 'fixed';
+        tempArea.style.left = '-9999px';
+        tempArea.style.top = '0';
+        document.body.appendChild(tempArea);
+        tempArea.select();
+        tempArea.setSelectionRange(0, tempArea.value.length);
+
+        try {
+          document.execCommand('copy');
+          copyCodeBtn.classList.add('copied');
+          copyBtnText.textContent = 'Copied!';
+          copyIconDefault.style.display = 'none';
+          copyIconCheck.style.display = '';
+
+          clearTimeout(copyResetTimer);
+          copyResetTimer = setTimeout(() => {
+            copyCodeBtn.classList.remove('copied');
+            copyBtnText.textContent = 'Copy Code';
+            copyIconDefault.style.display = '';
+            copyIconCheck.style.display = 'none';
+          }, 2200);
+        } finally {
+          document.body.removeChild(tempArea);
+        }
+      });
+
+      /* =========================================================
+         0. Ambient Cosmic Backdrop Canvas
+         ========================================================= */
+      const cosmicCanvas = document.getElementById('cosmic-bg');
+      const cosmicCtx = cosmicCanvas.getContext('2d');
+      let cosmicW = window.innerWidth;
+      let cosmicH = window.innerHeight;
+
+      function resizeCosmicBg() {
+        cosmicW = window.innerWidth;
+        cosmicH = window.innerHeight;
+        cosmicCanvas.width = Math.round(cosmicW * DPR);
+        cosmicCanvas.height = Math.round(cosmicH * DPR);
+        cosmicCtx.setTransform(DPR, 0, 0, DPR, 0, 0);
+      }
+      resizeCosmicBg();
+      window.addEventListener('resize', resizeCosmicBg);
+
+      const cosmicParticles = Array.from({ length: 42 }, (_, i) => ({
+        x: Math.random() * cosmicW,
+        y: Math.random() * cosmicH,
+        size: i % 5 === 0 ? 7 + Math.random() * 5 : 2 + Math.random() * 3,
+        isPlus: i % 5 === 0,
+        vy: -0.08 - Math.random() * 0.14,
+        phase: Math.random() * Math.PI * 2,
+        alpha: 0.08 + Math.random() * 0.18
+      }));
+
+      /* =========================================================
+         1. Cat Beans Canvas (Sunbeam Dust Motes & Clap Shockwaves)
+         ========================================================= */
+      const catCanvas = document.getElementById('canvas-cat');
+      const catCard = catCanvas.closest('.nameplate');
+      const catCtx = setupHiDPICanvas(catCanvas, W, H);
+      const catMotes = Array.from({ length: 18 }, () => ({
+        x: 245 + Math.random() * 165,
+        y: Math.random() * H,
+        r: 0.8 + Math.random() * 1.6,
+        vx: -0.12 + Math.random() * 0.24,
+        vy: -0.18 - Math.random() * 0.22,
+        phase: Math.random() * Math.PI * 2
+      }));
+
+      /* =========================================================
+         2. Cityscape Canvas (Shimmering Windows, Beacons & Searchlight)
+         ========================================================= */
+      const cityCanvas = document.getElementById('canvas-city');
+      const cityCard = cityCanvas.closest('.nameplate');
+      const cityCtx = setupHiDPICanvas(cityCanvas, W, H);
+
+      const buildingSpecs = [
+        { x: 241, y: 33, w: 15, h: 48, cols: 3, rows: 9 },
+        { x: 295, y: 22, w: 18, h: 58, cols: 4, rows: 11 },
+        { x: 349, y: 24, w: 20, h: 56, cols: 4, rows: 11 },
+        { x: 387, y: 34, w: 18, h: 46, cols: 4, rows: 9 }
+      ];
+      const windowPalette = ['#fef08a', '#fde047', '#38bdf8', '#f5d0fe', '#f472b6'];
+      const cityWindows = [];
+
+      buildingSpecs.forEach((b) => {
+        const cellW = b.w / b.cols;
+        const cellH = b.h / b.rows;
+        for (let r = 0; r < b.rows; r++) {
+          for (let c = 0; c < b.cols; c++) {
+            if (Math.random() > 0.34) {
+              cityWindows.push({
+                x: b.x + c * cellW + 1,
+                y: b.y + r * cellH + 1,
+                w: Math.max(1.8, cellW - 2.2),
+                h: Math.max(1.6, cellH - 2.4),
+                color: windowPalette[Math.floor(Math.random() * windowPalette.length)],
+                phase: Math.random() * Math.PI * 2,
+                speed: 0.6 + Math.random() * 1.6,
+                baseLit: Math.random() > 0.25
+              });
+            }
+          }
+        }
+      });
+
+      /* =========================================================
+         3. Spring Paradise Canvas (Realistic Layered Meadow Grass & Butterfly)
+         ========================================================= */
+      const springCanvas = document.getElementById('canvas-spring');
+      const springCard = springCanvas.closest('.nameplate');
+      const springCtx = setupHiDPICanvas(springCanvas, W, H);
+      const springPollen = Array.from({ length: 26 }, () => ({
+        x: 185 + Math.random() * 235,
+        y: Math.random() * H,
+        r: 0.9 + Math.random() * 1.9,
+        vx: -0.22 - Math.random() * 0.34,
+        vy: -0.05 + Math.random() * 0.14,
+        phase: Math.random() * Math.PI * 2,
+        isDandelion: Math.random() > 0.68
+      }));
+
+      function getMeadowCrestY(x) {
+        const norm = Math.max(0, Math.min(1, (x - 132) / 288));
+        return 84 - 70 * Math.pow(norm, 1.38);
+      }
+
+      const meadowBlades = [];
+      for (let i = 0; i < 340; i++) {
+        const gx = 152 + Math.pow(Math.random(), 0.78) * 267;
+        const topY = getMeadowCrestY(gx);
+        if (topY >= 82.5) continue;
+
+        const depth = Math.pow(Math.random(), 0.85);
+        const gy = topY + 1.5 + depth * (84 - topY - 1.5);
+
+        const distToLotus = Math.hypot(gx - 392, gy - 67);
+        if (distToLotus < 21) continue;
+
+        const sunFactor = Math.max(0, Math.min(1, (gx - 205) / 205)) * (1 - depth * 0.32);
+        const perspectiveScale = 0.45 + depth * 0.75;
+        const height = (4.2 + Math.random() * 6.8) * perspectiveScale;
+        const baseHalfW = (0.42 + Math.random() * 0.36) * perspectiveScale;
+        const naturalLean = -1.2 + Math.random() * 1.6 + sunFactor * 0.6;
+
+        let color;
+        const shadeRoll = Math.random();
+        if (sunFactor > 0.62 && shadeRoll > 0.35) {
+          color = shadeRoll > 0.75 ? '#a3e635' : '#65b849';
+        } else if (sunFactor > 0.32 && shadeRoll > 0.28) {
+          color = shadeRoll > 0.65 ? '#4ca142' : '#337d39';
+        } else {
+          color = shadeRoll > 0.5 ? '#245e32' : '#174224';
+        }
+
+        meadowBlades.push({
+          x: gx,
+          y: gy,
+          h: height,
+          hw: baseHalfW,
+          lean: naturalLean,
+          phase: gx * 0.038 + gy * 0.025 + Math.random() * 0.5,
+          stiffness: 0.75 + Math.random() * 0.5,
+          color,
+          hasSeedTip: sunFactor > 0.55 && Math.random() > 0.91
+        });
+      }
+      meadowBlades.sort((a, b) => a.y - b.y);
+
+      const butterfly = {
+        baseX: 332,
+        baseY: 26
+      };
+
+      /* =========================================================
+         4. Koi Pond Canvas (Caustics, Ripples & Articulated Koi)
+         ========================================================= */
+      const koiCanvas = document.getElementById('canvas-koi');
+      const koiCard = koiCanvas.closest('.nameplate');
+      const koiCtx = setupHiDPICanvas(koiCanvas, W, H);
+
+      const koiBubbles = Array.from({ length: 14 }, () => ({
+        x: 260 + Math.random() * 150,
+        y: Math.random() * H,
+        r: 0.8 + Math.random() * 1.6,
+        vy: -0.25 - Math.random() * 0.3,
+        phase: Math.random() * Math.PI * 2
+      }));
+
+      const koiRipples = [
+        { x: 356, y: 44, phase: 0 },
+        { x: 382, y: 52, phase: 0.5 }
+      ];
+
+      function drawArticulatedKoi(ctx, centerX, centerY, orbitAngle, radiusX, radiusY, palette, swimPhase) {
+        const hx = centerX + Math.cos(orbitAngle) * radiusX;
+        const hy = centerY + Math.sin(orbitAngle) * radiusY;
+        const tangentX = -Math.sin(orbitAngle) * radiusX;
+        const tangentY = Math.cos(orbitAngle) * radiusY;
+        const heading = Math.atan2(tangentY, tangentX);
+
+        const segCount = 11;
+        const segLen = 2.6;
+        const widths = [3.1, 4.3, 4.7, 4.4, 3.8, 3.1, 2.4, 1.8, 1.3, 0.9, 0.6];
+        const pts = [];
+
+        let curX = hx;
+        let curY = hy;
+        let curAngle = heading;
+
+        for (let i = 0; i < segCount; i++) {
+          const flex = (i / segCount) * 0.34;
+          const wiggle = Math.sin(swimPhase - i * 0.58) * flex;
+          curAngle = heading + wiggle;
+          pts.push({ x: curX, y: curY, angle: curAngle, w: widths[i] });
+          curX -= Math.cos(curAngle) * segLen;
+          curY -= Math.sin(curAngle) * segLen;
+        }
+
+        // Soft cast shadow on pond bed
+        ctx.save();
+        ctx.translate(4, 7);
+        ctx.fillStyle = 'rgba(4, 14, 28, 0.34)';
+        for (let i = 0; i < pts.length; i++) {
+          ctx.beginPath();
+          ctx.arc(pts[i].x, pts[i].y, pts[i].w * 0.95, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+
+        // Translucent Pectoral Fins
+        const pec = pts[2];
+        const finFlap = Math.sin(swimPhase * 0.8) * 0.18;
+        ctx.fillStyle = palette.fin;
+        [-1, 1].forEach((side) => {
+          ctx.save();
+          ctx.translate(pec.x, pec.y);
+          ctx.rotate(pec.angle + side * (1.05 + finFlap));
+          ctx.beginPath();
+          ctx.ellipse(3.5, 0, 4.6, 1.8, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        });
+
+        // Flowing Forked Caudal Tail Fin
+        const tailBase = pts[pts.length - 1];
+        const tailWave = Math.sin(swimPhase - 5.8) * 0.42;
+        ctx.save();
+        ctx.translate(tailBase.x, tailBase.y);
+        ctx.rotate(tailBase.angle + tailWave);
+        ctx.fillStyle = palette.fin;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.quadraticCurveTo(-5, -4.5, -10.5, -3.6);
+        ctx.quadraticCurveTo(-7.5, 0, -10.5, 3.6);
+        ctx.quadraticCurveTo(-5, 4.5, 0, 0);
+        ctx.fill();
+        ctx.restore();
+
+        // Smooth Tapered Koi Body
+        const leftEdge = [];
+        const rightEdge = [];
+        for (let i = 0; i < pts.length; i++) {
+          const p = pts[i];
+          const nx = -Math.sin(p.angle);
+          const ny = Math.cos(p.angle);
+          leftEdge.push({ x: p.x + nx * p.w, y: p.y + ny * p.w });
+          rightEdge.push({ x: p.x - nx * p.w, y: p.y - ny * p.w });
+        }
+
+        ctx.fillStyle = palette.base;
+        ctx.beginPath();
+        ctx.arc(pts[0].x, pts[0].y, pts[0].w, pts[0].angle - Math.PI / 2, pts[0].angle + Math.PI / 2);
+        for (let i = 1; i < leftEdge.length; i++) {
+          ctx.lineTo(leftEdge[i].x, leftEdge[i].y);
+        }
+        for (let i = rightEdge.length - 1; i >= 0; i--) {
+          ctx.lineTo(rightEdge[i].x, rightEdge[i].y);
+        }
+        ctx.closePath();
+        ctx.fill();
+
+        // Dorsal Saddle Markings
+        ctx.fillStyle = palette.spot;
+        [1, 4, 7].forEach((idx, sIdx) => {
+          const sp = pts[idx];
+          ctx.beginPath();
+          ctx.ellipse(sp.x, sp.y, sp.w * (sIdx === 1 ? 1.15 : 0.85), sp.w * 0.72, sp.angle, 0, Math.PI * 2);
+          ctx.fill();
+        });
+
+        // Subtle Glossy Dorsal Ridge Highlight
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+        ctx.lineWidth = 0.85;
+        ctx.beginPath();
+        for (let i = 1; i < pts.length - 2; i++) {
+          if (i === 1) ctx.moveTo(pts[i].x, pts[i].y);
+          else ctx.lineTo(pts[i].x, pts[i].y);
+        }
+        ctx.stroke();
+      }
+
+      /* =========================================================
+         5. Twilight Canvas (Milky Way, Diffraction Spikes & Shooting Star)
+         ========================================================= */
+      const twilightCanvas = document.getElementById('canvas-twilight');
+      const twilightCard = twilightCanvas.closest('.nameplate');
+      const twilightCtx = setupHiDPICanvas(twilightCanvas, W, H);
+
+      const starColors = ['#ffffff', '#dbeafe', '#bfdbfe', '#fef08a', '#93c5fd'];
+      const twilightStars = Array.from({ length: 68 }, (_, i) => ({
+        x: 150 + Math.random() * 266,
+        y: 5 + Math.random() * 74,
+        r: i < 7 ? 1.4 + Math.random() * 0.8 : 0.55 + Math.random() * 1.0,
+        hasSpikes: i < 7,
+        color: starColors[i % starColors.length],
+        phase: Math.random() * Math.PI * 2,
+        speed: 1.2 + Math.random() * 2.4
+      }));
+
+      let twilightShooter = { active: false, x: 0, y: 0, vx: 0, vy: 0, life: 0 };
+
+      /* =========================================================
+         6. Cherry Blossoms Canvas (Tumbling Petals & Bokeh)
+         ========================================================= */
+      const sakuraCanvas = document.getElementById('canvas-sakura');
+      const sakuraCard = sakuraCanvas.closest('.nameplate');
+      const sakuraCtx = setupHiDPICanvas(sakuraCanvas, W, H);
+
+      const sakuraPetals = Array.from({ length: 24 }, (_, i) => ({
+        x: 230 + Math.random() * 195,
+        y: Math.random() * H,
+        size: i < 5 ? 5.2 + Math.random() * 2.4 : 2.8 + Math.random() * 2.0,
+        vx: -0.35 - Math.random() * 0.45,
+        vy: 0.22 + Math.random() * 0.34,
+        rot: Math.random() * Math.PI * 2,
+        rotSpeed: (Math.random() - 0.5) * 0.06,
+        flipPhase: Math.random() * Math.PI * 2,
+        isBokeh: i < 5
+      }));
+
+      /* =========================================================
+         7. Vengeance Canvas (Fiery Soundwave Equalizer & Plasma Sparks)
+         ========================================================= */
+      const vengeanceCanvas = document.getElementById('canvas-vengeance');
+      const vengeanceCard = vengeanceCanvas.closest('.nameplate');
+      const vengeanceCtx = setupHiDPICanvas(vengeanceCanvas, W, H);
+
+      const soundwaveBands = [
+        { freq: 0.075, speed: -5.4, amp: 1.0 },
+        { freq: 0.165, speed: 7.2, amp: 0.78 },
+        { freq: 0.31, speed: -9.8, amp: 0.62 },
+        { freq: 0.54, speed: 12.5, amp: 0.48 },
+        { freq: 0.88, speed: -15.0, amp: 0.35 }
+      ];
+
+      const flameSparks = Array.from({ length: 34 }, () => ({
+        x: 180 + Math.random() * 238,
+        y: 44 + Math.random() * 40,
+        r: 0.75 + Math.random() * 1.35,
+        vx: -0.25 + (Math.random() - 0.5) * 0.45,
+        vy: -0.7 - Math.random() * 0.95,
+        alpha: 0.55 + Math.random() * 0.45,
+        phase: Math.random() * Math.PI * 2
+      }));
+
+      function getSoundwaveHeight(x, t, phaseOffset, sharpness) {
+        const progress = Math.max(0, (x - 145) / (W - 145));
+        if (progress <= 0) return 0;
+
+        const beatSwell = 0.82 + 0.28 * Math.sin(t * 4.8 - progress * 5.5);
+        const envelope = Math.pow(progress, 1.28) * 34 * beatSwell;
+
+        let waveSum = 0;
+        for (let i = 0; i < soundwaveBands.length; i++) {
+          const b = soundwaveBands[i];
+          const raw = Math.sin(x * b.freq + t * b.speed + phaseOffset + i * 1.3);
+          const spike = Math.pow(Math.abs(raw), sharpness);
+          waveSum += spike * b.amp;
+        }
+        const normalized = waveSum / 2.35;
+        return envelope * (0.28 + 1.05 * normalized);
+      }
+
+      /* =========================================================
+         8. Angel Canvas (Drifting Downy Feathers & Twinkling Stardust)
+         ========================================================= */
+      const angelCanvas = document.getElementById('canvas-angel');
+      const angelCard = angelCanvas.closest('.nameplate');
+      const angelCtx = setupHiDPICanvas(angelCanvas, W, H);
+
+      const angelSparkles = Array.from({ length: 18 }, (_, i) => ({
+        x: 225 + Math.random() * 185,
+        y: Math.random() * H,
+        size: 1.6 + Math.random() * 2.4,
+        vy: -0.14 - Math.random() * 0.18,
+        phase: Math.random() * Math.PI * 2,
+        isSquare: i % 3 === 0
+      }));
+
+      const angelFeathers = Array.from({ length: 6 }, () => ({
+        x: 260 + Math.random() * 140,
+        y: Math.random() * H,
+        size: 3.2 + Math.random() * 1.8,
+        vy: 0.22 + Math.random() * 0.18,
+        swayPhase: Math.random() * Math.PI * 2
+      }));
+
+      /* =========================================================
+         Master 60FPS Animation Loop
+         ========================================================= */
+      let lastTime = performance.now();
+      let tick = 0;
+
+      function renderFrame(now) {
+        const dt = Math.min((now - lastTime) / 1000, 0.05);
+        lastTime = now;
+        tick += dt;
+
+        /* --- 0. Cosmic Background --- */
+        cosmicCtx.clearRect(0, 0, cosmicW, cosmicH);
+        for (const p of cosmicParticles) {
+          p.y += p.vy;
+          if (p.y < -12) {
+            p.y = cosmicH + 12;
+            p.x = Math.random() * cosmicW;
+          }
+          const pulse = 0.5 + 0.5 * Math.sin(tick * 1.4 + p.phase);
+          cosmicCtx.strokeStyle = `rgba(129, 140, 248, ${p.alpha * (0.6 + 0.4 * pulse)})`;
+          cosmicCtx.fillStyle = `rgba(165, 180, 252, ${p.alpha * (0.6 + 0.4 * pulse)})`;
+          if (p.isPlus) {
+            cosmicCtx.lineWidth = 1.4;
+            cosmicCtx.beginPath();
+            cosmicCtx.moveTo(p.x - p.size / 2, p.y);
+            cosmicCtx.lineTo(p.x + p.size / 2, p.y);
+            cosmicCtx.moveTo(p.x, p.y - p.size / 2);
+            cosmicCtx.lineTo(p.x, p.y + p.size / 2);
+            cosmicCtx.stroke();
+          } else {
+            cosmicCtx.fillRect(p.x, p.y, p.size, p.size);
+          }
+        }
+
+        /* --- 1. Cat Beans Sunbeam Dust & Clap Shockwaves --- */
+        if (shouldAnimate(catCard)) {
+          catCtx.clearRect(0, 0, W, H);
+
+          // Warm diagonal sunbeam over the clapping paws
+          const beamGrad = catCtx.createLinearGradient(390, 0, 270, H);
+          beamGrad.addColorStop(0, 'rgba(254, 240, 138, 0.16)');
+          beamGrad.addColorStop(1, 'rgba(254, 240, 138, 0)');
+          catCtx.fillStyle = beamGrad;
+          catCtx.beginPath();
+          catCtx.moveTo(315, 0);
+          catCtx.lineTo(415, 0);
+          catCtx.lineTo(365, H);
+          catCtx.lineTo(255, H);
+          catCtx.closePath();
+          catCtx.fill();
+
+          // Floating dust motes
+          for (const m of catMotes) {
+            m.x += m.vx + Math.sin(tick * 1.5 + m.phase) * 0.15;
+            m.y += m.vy;
+            if (m.y < 0) {
+              m.y = H;
+              m.x = 245 + Math.random() * 165;
+            }
+            const alpha = 0.25 + 0.45 * (0.5 + 0.5 * Math.sin(tick * 2.4 + m.phase));
+            catCtx.fillStyle = `rgba(254, 249, 195, ${alpha})`;
+            catCtx.beginPath();
+            catCtx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
+            catCtx.fill();
+          }
+
+          // Expanding pink shockwave rings on each double-clap (2.1s cycle)
+          const cycle = (tick % 2.1) / 2.1;
+          [0.22, 0.42].forEach((clapAt) => {
+            const elapsed = cycle - clapAt;
+            if (elapsed >= 0 && elapsed < 0.16) {
+              const p = elapsed / 0.16;
+              const radius = 8 + p * 34;
+              const alpha = (1 - p) * 0.55;
+              catCtx.strokeStyle = `rgba(249, 168, 212, ${alpha})`;
+              catCtx.lineWidth = 2 * (1 - p * 0.6);
+              catCtx.beginPath();
+              catCtx.arc(347, 42, radius, 0, Math.PI * 2);
+              catCtx.stroke();
+            }
+          });
+        }
+
+        /* --- 2. Cityscape Shimmering Windows & Aviation Beacons --- */
+        if (shouldAnimate(cityCard)) {
+          cityCtx.clearRect(0, 0, W, H);
+
+          // Sweeping night-sky searchlight
+          const sweepAngle = -0.35 + Math.sin(tick * 0.65) * 0.26;
+          cityCtx.save();
+          cityCtx.translate(325, 84);
+          cityCtx.rotate(sweepAngle);
+          const searchGrad = cityCtx.createLinearGradient(0, 0, 0, -86);
+          searchGrad.addColorStop(0, 'rgba(232, 121, 249, 0.18)');
+          searchGrad.addColorStop(1, 'rgba(232, 121, 249, 0)');
+          cityCtx.fillStyle = searchGrad;
+          cityCtx.beginPath();
+          cityCtx.moveTo(-3, 0);
+          cityCtx.lineTo(-18, -86);
+          cityCtx.lineTo(18, -86);
+          cityCtx.lineTo(3, 0);
+          cityCtx.closePath();
+          cityCtx.fill();
+          cityCtx.restore();
+
+          // Shimmering skyscraper windows
+          for (const win of cityWindows) {
+            const wave = Math.sin(tick * win.speed + win.phase);
+            const lit = win.baseLit ? wave > -0.75 : wave > 0.62;
+            if (!lit) continue;
+            cityCtx.globalAlpha = 0.55 + 0.4 * (0.5 + 0.5 * wave);
+            cityCtx.fillStyle = win.color;
+            cityCtx.fillRect(win.x, win.y, win.w, win.h);
+          }
+          cityCtx.globalAlpha = 1;
+
+          // Blinking red aviation warning beacons on spire tips
+          const beaconPulse = 0.5 + 0.5 * Math.sin(tick * 4.5);
+          [
+            { x: 307, y: 4.5 },
+            { x: 362, y: 5.5 }
+          ].forEach((b) => {
+            cityCtx.fillStyle = `rgba(244, 63, 94, ${0.25 + 0.75 * beaconPulse})`;
+            cityCtx.beginPath();
+            cityCtx.arc(b.x, b.y, 1.4, 0, Math.PI * 2);
+            cityCtx.fill();
+
+            cityCtx.fillStyle = `rgba(251, 113, 133, ${0.32 * beaconPulse})`;
+            cityCtx.beginPath();
+            cityCtx.arc(b.x, b.y, 4.5, 0, Math.PI * 2);
+            cityCtx.fill();
+          });
+        }
+
+        /* --- 3. Spring Paradise Realistic Tapered Meadow Grass, Pollen & Butterfly --- */
+        if (shouldAnimate(springCard)) {
+          springCtx.clearRect(0, 0, W, H);
+
+          // Traveling wind wave rippling across 340 depth-sorted tapered grass blades
+          for (let i = 0; i < meadowBlades.length; i++) {
+            const b = meadowBlades[i];
+            const windWave =
+              Math.sin(tick * 2.4 - b.phase) * 2.6 +
+              Math.sin(tick * 5.1 - b.phase * 1.8) * 0.85;
+            const tipOffsetX = (b.lean + windWave) * b.stiffness;
+            const tipX = b.x + tipOffsetX;
+            const tipY = b.y - b.h + Math.abs(tipOffsetX) * 0.14;
+            const ctrlX = b.x + tipOffsetX * 0.35;
+            const ctrlY = b.y - b.h * 0.55;
+
+            springCtx.fillStyle = b.color;
+            springCtx.beginPath();
+            springCtx.moveTo(b.x - b.hw, b.y);
+            springCtx.quadraticCurveTo(ctrlX - b.hw * 0.35, ctrlY, tipX, tipY);
+            springCtx.quadraticCurveTo(ctrlX + b.hw * 0.35, ctrlY, b.x + b.hw, b.y);
+            springCtx.closePath();
+            springCtx.fill();
+
+            if (b.hasSeedTip) {
+              springCtx.fillStyle = 'rgba(254, 249, 195, 0.78)';
+              springCtx.beginPath();
+              springCtx.ellipse(tipX, tipY - 0.6, 0.75, 1.4, tipOffsetX * 0.12, 0, Math.PI * 2);
+              springCtx.fill();
+            }
+          }
+
+          // Sunlit golden pollen motes & dandelion fluff seeds
+          for (const p of springPollen) {
+            p.x += p.vx;
+            p.y += p.vy + Math.sin(tick * 2.1 + p.phase) * 0.18;
+            if (p.x < 170) {
+              p.x = W + 6;
+              p.y = 8 + Math.random() * 68;
+            }
+            const glow = 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(tick * 2.8 + p.phase));
+            springCtx.fillStyle = p.isDandelion
+              ? `rgba(255, 255, 255, ${0.75 * glow})`
+              : `rgba(254, 240, 138, ${0.8 * glow})`;
+            springCtx.beginPath();
+            springCtx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+            springCtx.fill();
+          }
+
+          // Fluttering Swallowtail Butterfly
+          const bx = butterfly.baseX + Math.sin(tick * 1.15) * 26 + Math.cos(tick * 2.3) * 7;
+          const by = butterfly.baseY + Math.cos(tick * 1.65) * 8 + Math.sin(tick * 3.1) * 3;
+          const wingBeat = Math.abs(Math.sin(tick * 11.5));
+          const wingScaleX = 0.25 + 0.75 * wingBeat;
+
+          springCtx.save();
+          springCtx.translate(bx, by);
+          springCtx.rotate(-0.25 + Math.cos(tick * 1.15) * 0.22);
+
+          // Upper & lower wings
+          springCtx.save();
+          springCtx.scale(wingScaleX, 1);
+          springCtx.fillStyle = '#fef08a';
+          springCtx.strokeStyle = '#713f12';
+          springCtx.lineWidth = 0.65;
+          springCtx.beginPath();
+          springCtx.ellipse(-4.5, -2, 5.2, 3.2, -0.45, 0, Math.PI * 2);
+          springCtx.fill();
+          springCtx.stroke();
+          springCtx.beginPath();
+          springCtx.ellipse(-3.5, 2.2, 3.8, 2.3, 0.35, 0, Math.PI * 2);
+          springCtx.fill();
+          springCtx.stroke();
+          springCtx.restore();
+
+          // Butterfly body
+          springCtx.fillStyle = '#422006';
+          springCtx.beginPath();
+          springCtx.ellipse(0, 0, 0.9, 3.6, 0, 0, Math.PI * 2);
+          springCtx.fill();
+          springCtx.restore();
+        }
+
+        /* --- 4. Koi Pond Caustics, Ripples & Articulated Koi Dance --- */
+        if (shouldAnimate(koiCard)) {
+          koiCtx.clearRect(0, 0, W, H);
+
+          // Subtle shimmering underwater caustic light ribbons
+          koiCtx.strokeStyle = 'rgba(125, 211, 252, 0.08)';
+          koiCtx.lineWidth = 1.4;
+          for (let c = 0; c < 4; c++) {
+            koiCtx.beginPath();
+            for (let x = 230; x <= W; x += 12) {
+              const y =
+                16 +
+                c * 18 +
+                Math.sin(x * 0.045 + tick * 1.5 + c * 1.6) * 5 +
+                Math.cos(x * 0.08 - tick * 1.1) * 3;
+              if (x === 230) koiCtx.moveTo(x, y);
+              else koiCtx.lineTo(x, y);
+            }
+            koiCtx.stroke();
+          }
+
+          // Rising pond bubbles
+          for (const b of koiBubbles) {
+            b.y += b.vy;
+            b.x += Math.sin(tick * 2.5 + b.phase) * 0.14;
+            if (b.y < 6) {
+              b.y = H - 4;
+              b.x = 260 + Math.random() * 150;
+            }
+            koiCtx.strokeStyle = 'rgba(186, 230, 253, 0.35)';
+            koiCtx.lineWidth = 0.75;
+            koiCtx.beginPath();
+            koiCtx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+            koiCtx.stroke();
+          }
+
+          // Concentric surface water ripples
+          for (const rp of koiRipples) {
+            const p = ((tick * 0.38 + rp.phase) % 1);
+            const rx = 6 + p * 34;
+            const ry = 4 + p * 22;
+            const alpha = (1 - p) * 0.28;
+            koiCtx.strokeStyle = `rgba(186, 230, 253, ${alpha})`;
+            koiCtx.lineWidth = 1;
+            koiCtx.beginPath();
+            koiCtx.ellipse(rp.x, rp.y, rx, ry, 0, 0, Math.PI * 2);
+            koiCtx.stroke();
+          }
+
+          // Yin-Yang Graceful Orbiting Koi Pair
+          const orbitBase = tick * 0.85;
+          drawArticulatedKoi(
+            koiCtx,
+            354,
+            43,
+            orbitBase,
+            26,
+            17,
+            {
+              base: '#fff7ed',
+              spot: '#ef4444',
+              fin: 'rgba(255, 255, 255, 0.72)'
+            },
+            tick * 7.8
+          );
+
+          drawArticulatedKoi(
+            koiCtx,
+            354,
+            43,
+            orbitBase + Math.PI,
+            26,
+            17,
+            {
+              base: '#facc15',
+              spot: '#f97316',
+              fin: 'rgba(254, 240, 138, 0.72)'
+            },
+            tick * 7.8 + 1.8
+          );
+        }
+
+        /* --- 5. Twilight Starfield, Diffraction Spikes & Shooting Star --- */
+        if (shouldAnimate(twilightCard)) {
+          twilightCtx.clearRect(0, 0, W, H);
+
+          // Diagonal Milky Way soft dust band
+          const mwGrad = twilightCtx.createLinearGradient(180, 84, 410, 0);
+          mwGrad.addColorStop(0, 'rgba(147, 197, 253, 0)');
+          mwGrad.addColorStop(0.5, 'rgba(191, 219, 254, 0.13)');
+          mwGrad.addColorStop(1, 'rgba(147, 197, 253, 0)');
+          twilightCtx.fillStyle = mwGrad;
+          twilightCtx.fillRect(150, 0, 270, H);
+
+          for (const st of twilightStars) {
+            const twinkle = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(tick * st.speed + st.phase));
+            twilightCtx.globalAlpha = twinkle;
+            twilightCtx.fillStyle = st.color;
+            twilightCtx.beginPath();
+            twilightCtx.arc(st.x, st.y, st.r, 0, Math.PI * 2);
+            twilightCtx.fill();
+
+            if (st.hasSpikes) {
+              const spikeLen = st.r * (3.2 + 2.2 * twinkle);
+              twilightCtx.strokeStyle = st.color;
+              twilightCtx.lineWidth = 0.75;
+              twilightCtx.beginPath();
+              twilightCtx.moveTo(st.x - spikeLen, st.y);
+              twilightCtx.lineTo(st.x + spikeLen, st.y);
+              twilightCtx.moveTo(st.x, st.y - spikeLen);
+              twilightCtx.lineTo(st.x, st.y + spikeLen);
+              twilightCtx.stroke();
+            }
+          }
+          twilightCtx.globalAlpha = 1;
+
+          // Occasional subtle shooting star
+          if (!twilightShooter.active && Math.random() < 0.008) {
+            twilightShooter = {
+              active: true,
+              x: 340 + Math.random() * 75,
+              y: 6 + Math.random() * 20,
+              vx: -4.2,
+              vy: 1.65,
+              life: 1.0
+            };
+          }
+          if (twilightShooter.active) {
+            twilightShooter.x += twilightShooter.vx;
+            twilightShooter.y += twilightShooter.vy;
+            twilightShooter.life -= 0.032;
+            if (twilightShooter.life <= 0) {
+              twilightShooter.active = false;
+            } else {
+              const trailGrad = twilightCtx.createLinearGradient(
+                twilightShooter.x,
+                twilightShooter.y,
+                twilightShooter.x - twilightShooter.vx * 8,
+                twilightShooter.y - twilightShooter.vy * 8
+              );
+              trailGrad.addColorStop(0, `rgba(255, 255, 255, ${twilightShooter.life})`);
+              trailGrad.addColorStop(1, 'rgba(147, 197, 253, 0)');
+              twilightCtx.strokeStyle = trailGrad;
+              twilightCtx.lineWidth = 1.5;
+              twilightCtx.beginPath();
+              twilightCtx.moveTo(twilightShooter.x, twilightShooter.y);
+              twilightCtx.lineTo(
+                twilightShooter.x - twilightShooter.vx * 8,
+                twilightShooter.y - twilightShooter.vy * 8
+              );
+              twilightCtx.stroke();
+            }
+          }
+        }
+
+        /* --- 6. Cherry Blossoms Tumbling Petals & Bokeh --- */
+        if (shouldAnimate(sakuraCard)) {
+          sakuraCtx.clearRect(0, 0, W, H);
+
+          for (const pt of sakuraPetals) {
+            pt.x += pt.vx + Math.sin(tick * 1.4 + pt.flipPhase) * 0.16;
+            pt.y += pt.vy;
+            pt.rot += pt.rotSpeed;
+            pt.flipPhase += 0.045;
+
+            if (pt.y > H + 8 || pt.x < 210) {
+              pt.x = 290 + Math.random() * 140;
+              pt.y = -6;
+            }
+
+            sakuraCtx.save();
+            sakuraCtx.translate(pt.x, pt.y);
+            sakuraCtx.rotate(pt.rot);
+
+            if (pt.isBokeh) {
+              sakuraCtx.fillStyle = 'rgba(249, 168, 212, 0.22)';
+              sakuraCtx.beginPath();
+              sakuraCtx.arc(0, 0, pt.size, 0, Math.PI * 2);
+              sakuraCtx.fill();
+            } else {
+              const flipScale = 0.35 + 0.65 * Math.abs(Math.sin(pt.flipPhase));
+              sakuraCtx.scale(1, flipScale);
+              sakuraCtx.fillStyle = '#fbcfe8';
+              sakuraCtx.beginPath();
+              sakuraCtx.moveTo(0, -pt.size);
+              sakuraCtx.bezierCurveTo(pt.size * 0.9, -pt.size * 0.6, pt.size * 0.8, pt.size * 0.6, 0, pt.size);
+              sakuraCtx.bezierCurveTo(-pt.size * 0.8, pt.size * 0.6, -pt.size * 0.9, -pt.size * 0.6, 0, -pt.size);
+              sakuraCtx.fill();
+            }
+            sakuraCtx.restore();
+          }
+        }
+
+        /* --- 7. Vengeance Fiery Soundwave Equalizer & Plasma Sparks --- */
+        if (shouldAnimate(vengeanceCard)) {
+          vengeanceCtx.clearRect(0, 0, W, H);
+          vengeanceCtx.save();
+          vengeanceCtx.globalCompositeOperation = 'lighter';
+
+          const stepX = 2.5;
+
+          // Layer 1: Outer Electric Violet Soundwave Aura
+          const outerGrad = vengeanceCtx.createLinearGradient(0, H - 44, 0, H);
+          outerGrad.addColorStop(0, 'rgba(147, 51, 234, 0.15)');
+          outerGrad.addColorStop(0.55, 'rgba(192, 38, 211, 0.55)');
+          outerGrad.addColorStop(1, 'rgba(217, 70, 239, 0.85)');
+          vengeanceCtx.fillStyle = outerGrad;
+          vengeanceCtx.beginPath();
+          vengeanceCtx.moveTo(145, H);
+          for (let x = 145; x <= W; x += stepX) {
+            const h = getSoundwaveHeight(x, tick, 0.0, 1.35) * 1.16;
+            vengeanceCtx.lineTo(x, Math.max(14, H - h));
+          }
+          vengeanceCtx.lineTo(W, H);
+          vengeanceCtx.closePath();
+          vengeanceCtx.fill();
+
+          // Layer 2: Mid Neon-Magenta Sharp Jagged Soundwave
+          const midGrad = vengeanceCtx.createLinearGradient(0, H - 38, 0, H);
+          midGrad.addColorStop(0, 'rgba(244, 114, 208, 0.45)');
+          midGrad.addColorStop(0.5, 'rgba(232, 121, 249, 0.88)');
+          midGrad.addColorStop(1, 'rgba(253, 224, 255, 0.98)');
+          vengeanceCtx.fillStyle = midGrad;
+          vengeanceCtx.beginPath();
+          vengeanceCtx.moveTo(145, H);
+          const midPoints = [];
+          for (let x = 145; x <= W; x += stepX) {
+            const h = getSoundwaveHeight(x, tick * 1.08, 1.1, 1.75) * 0.94;
+            const y = Math.max(18, H - h);
+            midPoints.push({ x, y });
+            vengeanceCtx.lineTo(x, y);
+          }
+          vengeanceCtx.lineTo(W, H);
+          vengeanceCtx.closePath();
+          vengeanceCtx.fill();
+
+          // Crisp Glowing Plasma-Soundwave Crest Line tracing the jagged spikes
+          vengeanceCtx.strokeStyle = 'rgba(255, 228, 250, 0.82)';
+          vengeanceCtx.lineWidth = 1.15;
+          vengeanceCtx.lineJoin = 'miter';
+          vengeanceCtx.beginPath();
+          for (let i = 0; i < midPoints.length; i++) {
+            if (i === 0) vengeanceCtx.moveTo(midPoints[i].x, midPoints[i].y);
+            else vengeanceCtx.lineTo(midPoints[i].x, midPoints[i].y);
+          }
+          vengeanceCtx.stroke();
+
+          // Layer 3: Inner Incandescent White-Hot Soundwave Core
+          const coreGrad = vengeanceCtx.createLinearGradient(0, H - 24, 0, H);
+          coreGrad.addColorStop(0, 'rgba(251, 207, 232, 0.65)');
+          coreGrad.addColorStop(0.55, 'rgba(255, 245, 255, 0.95)');
+          coreGrad.addColorStop(1, 'rgba(255, 255, 255, 1)');
+          vengeanceCtx.fillStyle = coreGrad;
+          vengeanceCtx.beginPath();
+          vengeanceCtx.moveTo(165, H);
+          for (let x = 165; x <= W; x += stepX) {
+            const h = getSoundwaveHeight(x, tick * 1.15, 2.3, 2.1) * 0.62;
+            vengeanceCtx.lineTo(x, Math.max(32, H - h));
+          }
+          vengeanceCtx.lineTo(W, H);
+          vengeanceCtx.closePath();
+          vengeanceCtx.fill();
+
+          // Layer 4: Rising Incandescent Ember Sparks above the soundwave crests
+          vengeanceCtx.lineCap = 'round';
+          for (const sp of flameSparks) {
+            const driftX = sp.vx + Math.sin(tick * 3.1 + sp.phase) * 0.38;
+            sp.x += driftX;
+            sp.y += sp.vy;
+            if (sp.y < 10) {
+              sp.y = H - 6 + Math.random() * 5;
+              sp.x = 190 + Math.pow(Math.random(), 0.78) * 226;
+            }
+            const lifeAlpha = Math.max(0, Math.min(1, (sp.y - 10) / 48)) * sp.alpha;
+            vengeanceCtx.strokeStyle = `rgba(253, 224, 255, ${lifeAlpha})`;
+            vengeanceCtx.lineWidth = sp.r * 1.2;
+            vengeanceCtx.beginPath();
+            vengeanceCtx.moveTo(sp.x, sp.y);
+            vengeanceCtx.lineTo(sp.x - driftX * 2.2, sp.y - sp.vy * 2.2);
+            vengeanceCtx.stroke();
+          }
+
+          vengeanceCtx.restore();
+        }
+
+        /* --- 8. Angel Drifting Downy Feathers & Twinkling Stardust --- */
+        if (shouldAnimate(angelCard)) {
+          angelCtx.clearRect(0, 0, W, H);
+
+          // Twinkling lavender-pink starlight motes
+          for (const sk of angelSparkles) {
+            sk.y += sk.vy;
+            if (sk.y < 4) {
+              sk.y = H - 6;
+              sk.x = 220 + Math.random() * 190;
+            }
+            const twinkle = 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(tick * 1.8 + sk.phase));
+            angelCtx.fillStyle = `rgba(252, 231, 243, ${0.75 * twinkle})`;
+            if (sk.isSquare) {
+              angelCtx.fillRect(sk.x - sk.size / 2, sk.y - sk.size / 2, sk.size, sk.size);
+            } else {
+              angelCtx.beginPath();
+              angelCtx.arc(sk.x, sk.y, sk.size * 0.55, 0, Math.PI * 2);
+              angelCtx.fill();
+            }
+          }
+
+          // Soft Downy White Angel Feathers Gently Pendulum-Drifting
+          for (const f of angelFeathers) {
+            f.y += f.vy;
+            f.swayPhase += 0.032;
+            const fx = f.x + Math.sin(f.swayPhase) * 9;
+            const tilt = Math.cos(f.swayPhase) * 0.45;
+            if (f.y > H + 8) {
+              f.y = -8;
+              f.x = 255 + Math.random() * 145;
+            }
+
+            angelCtx.save();
+            angelCtx.translate(fx, f.y);
+            angelCtx.rotate(tilt);
+            angelCtx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+            angelCtx.beginPath();
+            angelCtx.ellipse(0, 0, f.size, f.size * 0.36, 0, 0, Math.PI * 2);
+            angelCtx.fill();
+            angelCtx.strokeStyle = 'rgba(233, 213, 255, 0.85)';
+            angelCtx.lineWidth = 0.6;
+            angelCtx.beginPath();
+            angelCtx.moveTo(-f.size * 1.15, 0);
+            angelCtx.lineTo(f.size * 0.9, 0);
+            angelCtx.stroke();
+            angelCtx.restore();
+          }
+        }
+
+        requestAnimationFrame(renderFrame);
+      }
+
+      requestAnimationFrame(renderFrame);
+    })();
+  </script>
+
+</body></html>
+
