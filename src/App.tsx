@@ -55,6 +55,7 @@ function App() {
     uploadAvatar,
     changeUsername,
     changePassword,
+    changePasswordWithCurrent,
     changeDisplayName,
     updateProfile,
     updateBannerDesign,
@@ -767,6 +768,7 @@ function App() {
             onUpdateBannerDesign={updateBannerDesign}
             onUpdateBgDesign={updateBgDesign}
             onUpdateProfile={updateProfile}
+            onChangePassword={changePasswordWithCurrent}
           />
 
           <CallUI

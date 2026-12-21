@@ -7,6 +7,7 @@ import {
   firebaseSignInWithGoogle,
   localSignInById,
   localSignInVerifiedOwner,
+  supabaseUrl,
 } from '@/lib/supabase';
 import { isModerator, type Profile, type PresenceStatus } from '@/lib/types';
 import { hasUnlimitedDopes } from '@/lib/roles';
@@ -255,7 +256,7 @@ export function useAuth() {
     if (!isSupabaseConfigured) {
       return localSignInById(loginId);
     }
-    const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/login-by-id`, {
+    const res = await fetch(`${supabaseUrl}/functions/v1/login-by-id`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ loginId }),
@@ -372,6 +373,29 @@ export function useAuth() {
       return true;
     },
     [],
+  );
+
+  const changePasswordWithCurrent = useCallback(
+    async (currentPassword: string, newPassword: string): Promise<{ ok: boolean; message: string }> => {
+      if (newPassword.length < 6) {
+        return { ok: false, message: 'New password must be at least 6 characters.' };
+      }
+      if (isSupabaseConfigured) {
+        const { data: userData } = await supabase.auth.getUser();
+        const email = userData.user?.email;
+        if (!email) return { ok: false, message: 'Your session expired. Please sign in again.' };
+        const { error: verifyError } = await supabase.auth.signInWithPassword({
+          email,
+          password: currentPassword,
+        });
+        if (verifyError) return { ok: false, message: 'Current password is incorrect.' };
+      }
+      const ok = await changePassword(newPassword);
+      return ok
+        ? { ok: true, message: 'Password updated.' }
+        : { ok: false, message: 'Could not update password. Please try again.' };
+    },
+    [changePassword],
   );
 
   const changeDisplayName = useCallback(
@@ -641,6 +665,7 @@ export function useAuth() {
     uploadAvatar,
     changeUsername,
     changePassword,
+    changePasswordWithCurrent,
     changeDisplayName,
     updateStatus,
     updateProfile,

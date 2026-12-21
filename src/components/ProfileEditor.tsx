@@ -1,6 +1,6 @@
 import type React from 'react';
 import { useState, useEffect } from 'react';
-import { X, Camera, Loader2, Check, Palette, ImagePlus, MapPin, Sparkles } from 'lucide-react';
+import { X, Camera, Loader2, Check, Palette, ImagePlus, MapPin, Sparkles, KeyRound, Eye, EyeOff } from 'lucide-react';
 import type { Profile } from '@/lib/types';
 import { displayName } from '@/lib/types';
 import { Avatar } from '@/components/Avatar';
@@ -21,9 +21,19 @@ interface ProfileEditorProps {
   onUpdateBannerDesign: (designId: string) => Promise<boolean>;
   onUpdateBgDesign: (designId: string) => Promise<boolean>;
   onUpdateProfile: (updates: Partial<Pick<Profile, 'bio' | 'custom_status' | 'display_name' | 'quote' | 'profile_image_url' | 'pronouns' | 'location' | 'disable_doomsday_animations'>>) => Promise<boolean>;
+  onChangePassword?: (currentPassword: string, newPassword: string) => Promise<{ ok: boolean; message: string }>;
 }
 
-export function ProfileEditor({ open, onClose, profile, onUploadAvatar, onUpdateBannerDesign, onUpdateBgDesign, onUpdateProfile }: ProfileEditorProps) {
+const passwordInputClass =
+  'w-full px-3 py-2 bg-[#07110a]/90 border border-[#309C48]/45 rounded-lg text-white placeholder-[#68846a] text-sm focus:outline-none focus:ring-2 focus:ring-[#9CFC33]/40';
+
+export function ProfileEditor({ open, onClose, profile, onUploadAvatar, onUpdateBannerDesign, onUpdateBgDesign, onUpdateProfile, onChangePassword }: ProfileEditorProps) {
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [showPasswords, setShowPasswords] = useState(false);
+  const [passwordBusy, setPasswordBusy] = useState(false);
+  const [passwordResult, setPasswordResult] = useState<{ ok: boolean; message: string } | null>(null);
   const [bio, setBio] = useState(profile.bio || '');
   const [customStatus, setCustomStatus] = useState(profile.custom_status || '');
   const [displayNameVal, setDisplayNameVal] = useState(profile.display_name || '');
@@ -41,7 +51,7 @@ export function ProfileEditor({ open, onClose, profile, onUploadAvatar, onUpdate
   const [imageBusy, setImageBusy] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
-  const [section, setSection] = useState<'banner' | 'background' | 'image' | null>(null);
+  const [section, setSection] = useState<'banner' | 'background' | 'image' | 'password' | null>(null);
   const [selectedBanner, setSelectedBanner] = useState(profile.banner_design || 'beach');
   const [selectedBg, setSelectedBg] = useState(profile.bg_design || 'default');
   const [imageUrlInput, setImageUrlInput] = useState('');
@@ -67,6 +77,11 @@ export function ProfileEditor({ open, onClose, profile, onUploadAvatar, onUpdate
       setSection(null);
       setImageUrlInput('');
       setImageUrlError(false);
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmNewPassword('');
+      setShowPasswords(false);
+      setPasswordResult(null);
     }
   }, [open]);
 
@@ -157,6 +172,25 @@ export function ProfileEditor({ open, onClose, profile, onUploadAvatar, onUpdate
     setAnimBusy(true);
     await onUpdateProfile({ disable_doomsday_animations: nextVal });
     setAnimBusy(false);
+  };
+
+  const passwordsMatch = newPassword === confirmNewPassword;
+  const canSubmitPassword =
+    currentPassword.length > 0 && newPassword.length >= 6 && passwordsMatch && !passwordBusy;
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onChangePassword || !canSubmitPassword) return;
+    setPasswordBusy(true);
+    setPasswordResult(null);
+    const result = await onChangePassword(currentPassword, newPassword);
+    setPasswordBusy(false);
+    setPasswordResult(result);
+    if (result.ok) {
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmNewPassword('');
+    }
   };
 
   const handleSave = async () => {
@@ -438,6 +472,74 @@ export function ProfileEditor({ open, onClose, profile, onUploadAvatar, onUpdate
             <span>{profileImageUrl ? 'Change Profile Image' : 'Add Profile Image'}</span>
             {profileImageUrl && <Check className="w-3.5 h-3.5 text-[#9CFC33] ml-auto shrink-0" />}
           </button>
+
+          {onChangePassword && (
+            <button
+              type="button"
+              onClick={() => {
+                setSection(section === 'password' ? null : 'password');
+                setPasswordResult(null);
+              }}
+              aria-expanded={section === 'password'}
+              aria-controls="change-password-panel"
+              data-testid="toggle-change-password"
+              className="w-full flex items-center gap-2 py-2.5 px-3 rounded-xl iphone-glass-btn iphone-glass-btn-subtle text-[#eef5ec] text-sm font-medium"
+            >
+              <KeyRound className="w-4 h-4 text-[#9CFC33] shrink-0" />
+              <span>Change Password</span>
+            </button>
+          )}
+
+          {onChangePassword && section === 'password' && (
+            <form
+              id="change-password-panel"
+              onSubmit={handleChangePassword}
+              className="p-3 rounded-xl bg-[#07160d]/85 border border-[#48C078]/30 flex flex-col gap-3"
+            >
+              <div className="flex items-center justify-between">
+                <p className="text-[11px] font-semibold text-[#86efac] uppercase tracking-wider">Change Password</p>
+                <button
+                  type="button"
+                  onClick={() => setShowPasswords((v) => !v)}
+                  className="text-[#8fb889] hover:text-white"
+                  aria-label={showPasswords ? 'Hide passwords' : 'Show passwords'}
+                >
+                  {showPasswords ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+              <div>
+                <label htmlFor="current-password" className="text-[11px] font-semibold text-[#8fb889] uppercase tracking-wider block mb-1">Current Password</label>
+                <input id="current-password" type={showPasswords ? 'text' : 'password'} value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)} autoComplete="current-password" className={passwordInputClass} />
+              </div>
+              <div>
+                <label htmlFor="new-password" className="text-[11px] font-semibold text-[#8fb889] uppercase tracking-wider block mb-1">New Password</label>
+                <input id="new-password" type={showPasswords ? 'text' : 'password'} value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)} autoComplete="new-password" placeholder="At least 6 characters" className={passwordInputClass} />
+              </div>
+              <div>
+                <label htmlFor="confirm-new-password" className="text-[11px] font-semibold text-[#8fb889] uppercase tracking-wider block mb-1">Confirm New Password</label>
+                <input id="confirm-new-password" type={showPasswords ? 'text' : 'password'} value={confirmNewPassword}
+                  onChange={(e) => setConfirmNewPassword(e.target.value)} autoComplete="new-password" className={passwordInputClass} />
+                {confirmNewPassword.length > 0 && !passwordsMatch && (
+                  <p className="text-xs text-red-400 mt-1">Passwords do not match.</p>
+                )}
+              </div>
+              {passwordResult && (
+                <p role="status" className={`text-xs ${passwordResult.ok ? 'text-[#9CFC33]' : 'text-red-400'}`}>
+                  {passwordResult.message}
+                </p>
+              )}
+              <button
+                type="submit"
+                disabled={!canSubmitPassword}
+                className="iphone-glass-btn iphone-glass-btn-primary text-white py-2 rounded-lg text-sm font-semibold disabled:opacity-50 flex items-center justify-center gap-1.5"
+              >
+                {passwordBusy && <Loader2 className="w-4 h-4 animate-spin" />}
+                <span>Update Password</span>
+              </button>
+            </form>
+          )}
         </div>
 
         {/* Pinned footer actions */}

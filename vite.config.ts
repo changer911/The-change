@@ -28,6 +28,8 @@ export default defineConfig(() => {
         },
       },
     ],
+    // NEXT_PUBLIC_* lets the app read the Supabase integration's public URL/anon key.
+    envPrefix: ['VITE_', 'NEXT_PUBLIC_'],
     resolve: {
       alias: {
         '@': path.resolve(__dirname, './src'),
