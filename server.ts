@@ -2,6 +2,7 @@ import 'dotenv/config';
 import express from 'express';
 import crypto from 'node:crypto';
 import fs from 'fs';
+import http from 'node:http';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { WebSocketServer, WebSocket } from 'ws';
@@ -856,11 +857,18 @@ async function createApp() {
     res.json({ ok: true });
   });
 
+  const server = http.createServer(app);
+
   if (!IS_PROD) {
     const viteReady = (async () => {
       const { createServer: createViteServer } = await import('vite');
       const vite = await createViteServer({
-        server: { middlewareMode: true },
+        server: {
+          middlewareMode: true,
+          // Share the app's HTTP server so HMR works through the single exposed port
+          // instead of Vite's default standalone port (24678), which proxies can't reach.
+          hmr: process.env.DISABLE_HMR === 'true' ? false : { server },
+        },
         appType: 'spa',
       });
       return vite.middlewares;
@@ -888,7 +896,7 @@ async function createApp() {
     });
   }
 
-  const server = app.listen(PORT, '0.0.0.0', () => {
+  server.listen(PORT, '0.0.0.0', () => {
     console.log(`Server listening on http://0.0.0.0:${PORT}`);
     setTimeout(() => {
       void fetchMixedShortsPool();
@@ -930,7 +938,17 @@ async function createApp() {
     }
   };
 
-  const wss = new WebSocketServer({ server, path: '/ws/live' });
+  // noServer + manual routing: attaching with `path` would reject every other upgrade
+  // (including Vite HMR) with a 400.
+  const wss = new WebSocketServer({ noServer: true });
+
+  server.on('upgrade', (req, socket, head) => {
+    const pathname = (req.url || '').split('?')[0];
+    if (pathname !== '/ws/live') return;
+    wss.handleUpgrade(req, socket, head, (ws) => {
+      wss.emit('connection', ws, req);
+    });
+  });
 
   wss.on('connection', (ws) => {
     const client: LiveWsClient = { ws, userId: null, isAlive: true };
